@@ -52,4 +52,5 @@ def cargar_configuracion() -> dict:
         "MAX_CONTENT_LENGTH": int(os.environ.get("IMAGEN_MAX_BYTES", str(2 * 1024 * 1024))),
         "TARJETAS_DIR": os.environ.get("TARJETAS_DIR", "/var/lib/healthsync/tarjetas"),
         "CORS_ORIGINS": _lista_origenes(os.environ.get("CORS_ORIGINS", "")),
+        "IMPORTACION_DIAS_MAX": int(os.environ.get("IMPORTACION_DIAS_MAX", "30")),
     }

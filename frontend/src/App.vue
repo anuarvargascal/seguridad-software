@@ -1,17 +1,23 @@
 <script setup>
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { sesion } from "@/sesion";
 import { api } from "@/api";
 
 const router = useRouter();
-const nombreCaso = ref("Proyecto");
+const nombreCaso = ref("HealthSync");
+
+const esPaciente = computed(() => sesion.usuario?.rol === "paciente");
+const esProfesional = computed(() => sesion.usuario?.rol === "profesional");
+const esAdmin = computed(() => sesion.usuario?.rol === "admin");
 
 onMounted(async () => {
+  sesion.cargarSiHaceFalta();
   try {
-    nombreCaso.value = (await api("/config")).nombre;
+    const config = await api("/config");
+    nombreCaso.value = config.nombre || "HealthSync";
   } catch {
-    /* El backend aún no responde; se mantiene el nombre genérico. */
+    nombreCaso.value = "HealthSync";
   }
 });
 
@@ -22,28 +28,44 @@ async function salir() {
 </script>
 
 <template>
-  <nav class="navbar navbar-expand navbar-dark bg-dark mb-4">
+  <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
     <div class="container">
       <RouterLink class="navbar-brand" to="/">{{ nombreCaso }}</RouterLink>
-      <ul class="navbar-nav me-auto">
-        <li class="nav-item">
-          <RouterLink class="nav-link" to="/directorio">Directorio</RouterLink>
-        </li>
-        <li class="nav-item" v-if="sesion.usuario">
-          <RouterLink class="nav-link" to="/panel">Panel</RouterLink>
-        </li>
-      </ul>
-      <div v-if="sesion.usuario" class="d-flex align-items-center gap-3 text-white">
-        <span v-html="`${sesion.usuario.nombre} (${sesion.usuario.rol})`"></span>
-        <button class="btn btn-outline-light btn-sm" @click="salir">Salir</button>
-      </div>
-      <div v-else class="d-flex gap-2">
-        <RouterLink class="btn btn-outline-light btn-sm" to="/ingresar">Ingresar</RouterLink>
-        <RouterLink class="btn btn-light btn-sm" to="/registro">Registrarse</RouterLink>
+      <button
+        class="navbar-toggler"
+        type="button"
+        data-bs-toggle="collapse"
+        data-bs-target="#menu-principal"
+        aria-controls="menu-principal"
+        aria-expanded="false"
+        aria-label="Mostrar navegación"
+      >
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div id="menu-principal" class="collapse navbar-collapse">
+        <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+          <li class="nav-item"><RouterLink class="nav-link" to="/">Inicio</RouterLink></li>
+          <li class="nav-item"><RouterLink class="nav-link" to="/directorio">Directorio</RouterLink></li>
+          <li v-if="sesion.usuario" class="nav-item"><RouterLink class="nav-link" to="/panel">Panel</RouterLink></li>
+
+          <li v-if="esPaciente" class="nav-item"><RouterLink class="nav-link" to="/wearables">Wearables</RouterLink></li>
+         
+          <li v-if="esAdmin" class="nav-item"><RouterLink class="nav-link" to="/admin/solicitudes">Admin solicitudes</RouterLink></li>
+        </ul>
+
+        <div v-if="sesion.usuario" class="d-flex align-items-center gap-3 text-white small">
+          <span>{{ sesion.usuario.nombre }} ({{ sesion.usuario.rol }})</span>
+          <button class="btn btn-outline-light btn-sm" @click="salir">Salir</button>
+        </div>
+        <div v-else class="d-flex gap-2">
+          <RouterLink class="btn btn-outline-light btn-sm" to="/ingresar">Ingresar</RouterLink>
+          <RouterLink class="btn btn-light btn-sm" to="/registro">Registrarse</RouterLink>
+        </div>
       </div>
     </div>
   </nav>
-  <main class="container">
+
+  <main class="container pb-4">
     <RouterView />
   </main>
 </template>

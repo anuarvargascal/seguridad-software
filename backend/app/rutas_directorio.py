@@ -1,0 +1,47 @@
+"""Directorio público de profesionales activos."""
+from flask import Blueprint, jsonify, request
+
+from .db import consultar
+
+bp = Blueprint("directorio", __name__, url_prefix="/api")
+
+
+@bp.get("/directorio")
+def directorio():
+    termino = f"%{request.args.get('q', '').strip()}%"
+    filas = consultar(
+        """
+        SELECT
+            c.id,
+            c.nombre,
+            COUNT(d.id) AS disponibilidad_count,
+            MIN(d.costo_centavos) AS costo_desde_centavos
+        FROM cuentas c
+        JOIN solicitudes_profesional s ON s.cuenta_id = c.id AND s.estado = 'aprobada'
+        LEFT JOIN disponibilidad d
+            ON d.profesional_id = c.id
+           AND d.estado = 'disponible'
+           AND d.inicio > NOW()
+        WHERE c.rol = 'profesional' AND c.estado = 'activo' AND c.nombre LIKE %s
+        GROUP BY c.id, c.nombre
+        ORDER BY c.nombre
+        """,
+        (termino,),
+    )
+    return jsonify(resultados=filas)
+
+
+@bp.get("/profesionales/<int:id_profesional>/disponibilidad")
+def disponibilidad_profesional(id_profesional: int):
+    filas = consultar(
+        """
+        SELECT id, profesional_id, inicio, fin, costo_centavos, modalidad, estado
+        FROM disponibilidad
+        WHERE profesional_id = %s
+          AND estado = 'disponible'
+          AND inicio > NOW()
+        ORDER BY inicio
+        """,
+        (id_profesional,),
+    )
+    return jsonify(disponibilidad=filas)

@@ -65,3 +65,34 @@ CREATE TABLE IF NOT EXISTS notificaciones (
     CONSTRAINT uq_notificacion_unica UNIQUE (tipo, referencia, destinatario),
     INDEX ix_notificaciones_destinatario (destinatario)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS dispositivos (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    cuenta_id BIGINT UNSIGNED NOT NULL,
+    nombre VARCHAR(80) NOT NULL,
+    fabricante VARCHAR(80) NOT NULL,
+    modelo VARCHAR(80) NOT NULL,
+    identificador VARCHAR(80) NOT NULL,
+    estado ENUM('vinculado','desvinculado') NOT NULL DEFAULT 'vinculado',
+    vinculado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_dispositivos_identificador UNIQUE (cuenta_id, identificador),
+    CONSTRAINT fk_dispositivos_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    INDEX ix_dispositivos_cuenta_estado (cuenta_id, estado)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS metricas (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    cuenta_id BIGINT UNSIGNED NOT NULL,
+    dispositivo_id BIGINT UNSIGNED NULL,
+    tipo ENUM('heart-rate','step-count','oxygen-saturation','sleep-duration') NOT NULL,
+    valor DECIMAL(10,2) NOT NULL,
+    unidad VARCHAR(20) NOT NULL,
+    medida_en DATETIME NOT NULL,
+    origen_id VARCHAR(80) NOT NULL,
+    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_metricas_deduplicacion UNIQUE (cuenta_id, tipo, origen_id),
+    CONSTRAINT fk_metricas_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    CONSTRAINT fk_metricas_dispositivo FOREIGN KEY (dispositivo_id) REFERENCES dispositivos(id) ON DELETE CASCADE,
+    INDEX ix_metricas_cuenta_tipo_fecha (cuenta_id, tipo, medida_en),
+    INDEX ix_metricas_fecha (medida_en)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

@@ -6,6 +6,7 @@ import RegistroView from "@/views/RegistroView.vue";
 import PanelView from "@/views/PanelView.vue";
 import DirectorioView from "@/views/DirectorioView.vue";
 import AdminSolicitudesView from "@/views/AdminSolicitudesView.vue";
+import WearablesView from "@/views/WearablesView.vue";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -16,11 +17,17 @@ const router = createRouter({
     { path: "/directorio", name: "directorio", component: DirectorioView },
     { path: "/panel", name: "panel", component: PanelView, meta: { requiereSesion: true } },
     
-     {
+    {
       path: "/admin/solicitudes",
       name: "admin-solicitudes",
       component: AdminSolicitudesView,
       meta: { requiereSesion: true, roles: ["admin"] },
+    },
+    {
+      path: "/wearables",
+      name: "wearables",
+      component: WearablesView,
+      meta: { requiereSesion: true, roles: ["paciente"] },
     },
   ],
 });
