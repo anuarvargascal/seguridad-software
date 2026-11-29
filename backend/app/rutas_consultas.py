@@ -1,0 +1,315 @@
+"""Disponibilidad y flujo de consultas."""
+from __future__ import annotations
+
+from datetime import datetime
+
+from flask import Blueprint, abort, current_app, jsonify, request
+
+from .db import consultar, consultar_uno, ejecutar, transaccion
+from .seguridad import login_requerido, rol_requerido, usuario_actual
+from .utiles import entero
+
+bp = Blueprint("consultas", __name__, url_prefix="/api")
+
+
+def _parse_datetime(valor: str, campo: str) -> datetime:
+    try:
+        return datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+    except ValueError:
+        abort(400, description=f"El campo '{campo}' debe estar en formato ISO-8601.")
+
+
+def _consulta_visible(id_consulta: int, usuario: dict) -> dict:
+    consulta = consultar_uno(
+        """
+        SELECT c.*, p.nombre AS paciente_nombre, pr.nombre AS profesional_nombre
+        FROM consultas c
+        JOIN cuentas p ON p.id = c.paciente_id
+        JOIN cuentas pr ON pr.id = c.profesional_id
+        WHERE c.id = %s
+        """,
+        (id_consulta,),
+    )
+    if not consulta:
+        abort(404, description="Consulta no encontrada.")
+    if usuario["rol"] == "admin":
+        return consulta
+    if usuario["id"] not in (consulta["paciente_id"], consulta["profesional_id"]):
+        abort(403)
+    return consulta
+
+
+@bp.get("/disponibilidad")
+@login_requerido
+def listar_disponibilidad():
+    usuario = usuario_actual()
+    if usuario["rol"] == "profesional":
+        filas = consultar(
+            """
+            SELECT id, profesional_id, inicio, fin, costo_centavos, modalidad, estado, consulta_id
+            FROM disponibilidad
+            WHERE profesional_id = %s
+            ORDER BY inicio DESC
+            """,
+            (usuario["id"],),
+        )
+        return jsonify(disponibilidad=filas)
+    if usuario["rol"] == "paciente":
+        filas = consultar(
+            """
+            SELECT d.id, d.profesional_id, d.inicio, d.fin, d.costo_centavos, d.modalidad, c.nombre AS profesional_nombre
+            FROM disponibilidad d
+            JOIN cuentas c ON c.id = d.profesional_id
+            WHERE d.estado = 'disponible' AND d.inicio > NOW()
+            ORDER BY d.inicio
+            """
+        )
+        return jsonify(disponibilidad=filas)
+    abort(403)
+
+
+@bp.post("/disponibilidad")
+@login_requerido
+@rol_requerido("profesional")
+def crear_disponibilidad():
+    usuario = usuario_actual()
+    datos = request.get_json(silent=True) or {}
+    inicio = _parse_datetime(datos.get("inicio", ""), "inicio")
+    fin = _parse_datetime(datos.get("fin", ""), "fin")
+    costo = entero(datos.get("costo_centavos", current_app.config["TARIFA_CONSULTA_CENTAVOS"]), "costo_centavos")
+
+    if fin <= inicio:
+        abort(400, description="La fecha de fin debe ser mayor a la de inicio.")
+    if inicio <= datetime.now(inicio.tzinfo):
+        abort(400, description="La disponibilidad debe estar en el futuro.")
+    if costo < 0:
+        abort(400, description="El costo no puede ser negativo.")
+
+    solape = consultar_uno(
+        """
+        SELECT id
+        FROM disponibilidad
+        WHERE profesional_id = %s
+          AND estado IN ('disponible', 'reservado', 'atendido')
+          AND NOT (fin <= %s OR inicio >= %s)
+        LIMIT 1
+        """,
+        (usuario["id"], inicio, fin),
+    )
+    if solape:
+        abort(409, description="El horario se solapa con otra disponibilidad.")
+
+    id_nuevo = ejecutar(
+        """
+        INSERT INTO disponibilidad (profesional_id, inicio, fin, costo_centavos, modalidad, estado)
+        VALUES (%s, %s, %s, %s, 'virtual', 'disponible')
+        """,
+        (usuario["id"], inicio, fin, costo),
+        devolver_id=True,
+    )
+    return jsonify(mensaje="Disponibilidad publicada.", id=id_nuevo), 201
+
+
+@bp.delete("/disponibilidad/<int:id_disponibilidad>")
+@login_requerido
+@rol_requerido("profesional")
+def eliminar_disponibilidad(id_disponibilidad: int):
+    usuario = usuario_actual()
+    filas = ejecutar(
+        """
+        DELETE FROM disponibilidad
+        WHERE id = %s AND profesional_id = %s AND estado = 'disponible'
+        """,
+        (id_disponibilidad, usuario["id"]),
+    )
+    if filas == 0:
+        abort(404, description="No se encontró disponibilidad eliminable.")
+    return jsonify(mensaje="Disponibilidad eliminada.")
+
+
+@bp.post("/consultas")
+@login_requerido
+@rol_requerido("paciente")
+def reservar_consulta():
+    usuario = usuario_actual()
+    datos = request.get_json(silent=True) or {}
+    disponibilidad_id = entero(datos.get("disponibilidad_id", 0), "disponibilidad_id")
+    if disponibilidad_id <= 0:
+        abort(400, description="disponibilidad_id es obligatorio.")
+
+    with transaccion():
+        espacio = consultar_uno(
+            """
+            SELECT id, profesional_id, costo_centavos, estado
+            FROM disponibilidad
+            WHERE id = %s
+            FOR UPDATE
+            """,
+            (disponibilidad_id,),
+        )
+        if not espacio:
+            abort(404, description="Espacio de disponibilidad no encontrado.")
+        if espacio["estado"] != "disponible":
+            return jsonify(error="El espacio ya no está disponible."), 409
+
+        saldo = consultar_uno("SELECT saldo_centavos FROM saldos WHERE cuenta_id = %s FOR UPDATE", (usuario["id"],))
+        saldo_actual = (saldo or {}).get("saldo_centavos", 0)
+        costo = int(espacio["costo_centavos"])
+        if saldo_actual < costo:
+            return jsonify(error="Saldo insuficiente.", saldo_centavos=saldo_actual), 402
+
+        saldo_nuevo = saldo_actual - costo
+        ejecutar("UPDATE saldos SET saldo_centavos = %s WHERE cuenta_id = %s", (saldo_nuevo, usuario["id"]))
+        ejecutar(
+            """
+            INSERT INTO movimientos_credito (cuenta_id, tipo, monto_centavos, saldo_resultante_centavos, referencia, descripcion)
+            VALUES (%s, 'cobro_consulta', %s, %s, %s, %s)
+            """,
+            (usuario["id"], costo, saldo_nuevo, str(disponibilidad_id), "Reserva de consulta"),
+        )
+        consulta_id = ejecutar(
+            """
+            INSERT INTO consultas (paciente_id, profesional_id, disponibilidad_id, costo_centavos, estado)
+            VALUES (%s, %s, %s, %s, 'reservada')
+            """,
+            (usuario["id"], espacio["profesional_id"], disponibilidad_id, costo),
+            devolver_id=True,
+        )
+        ejecutar(
+            "UPDATE disponibilidad SET estado = 'reservado', consulta_id = %s WHERE id = %s",
+            (consulta_id, disponibilidad_id),
+        )
+
+    return jsonify(mensaje="Consulta reservada.", consulta_id=consulta_id), 201
+
+
+@bp.get("/consultas")
+@login_requerido
+def historial_consultas():
+    usuario = usuario_actual()
+    if usuario["rol"] == "admin":
+        filas = consultar("SELECT * FROM consultas ORDER BY creado_en DESC")
+    elif usuario["rol"] == "paciente":
+        filas = consultar("SELECT * FROM consultas WHERE paciente_id = %s ORDER BY creado_en DESC", (usuario["id"],))
+    elif usuario["rol"] == "profesional":
+        filas = consultar("SELECT * FROM consultas WHERE profesional_id = %s ORDER BY creado_en DESC", (usuario["id"],))
+    else:
+        abort(403)
+    return jsonify(consultas=filas)
+
+
+@bp.get("/consultas/<int:id_consulta>")
+@login_requerido
+def detalle_consulta(id_consulta: int):
+    usuario = usuario_actual()
+    return jsonify(consulta=_consulta_visible(id_consulta, usuario))
+
+
+@bp.post("/consultas/<int:id_consulta>/consentimiento")
+@login_requerido
+@rol_requerido("paciente")
+def consentimiento_metricas(id_consulta: int):
+    usuario = usuario_actual()
+    consulta = _consulta_visible(id_consulta, usuario)
+    if consulta["paciente_id"] != usuario["id"]:
+        abort(403)
+
+    datos = request.get_json(silent=True) or {}
+    valor_otorgado = datos.get("otorgado", False)
+    if isinstance(valor_otorgado, bool):
+        otorgado = valor_otorgado
+    elif isinstance(valor_otorgado, str):
+        otorgado = valor_otorgado.strip().lower() in {"1", "true", "si", "sí"}
+    else:
+        otorgado = bool(valor_otorgado)
+    if otorgado:
+        ejecutar(
+            "UPDATE consultas SET consentimiento_metricas = 1, consentimiento_en = NOW() WHERE id = %s",
+            (id_consulta,),
+        )
+    else:
+        ejecutar(
+            "UPDATE consultas SET consentimiento_metricas = 0, consentimiento_en = NULL WHERE id = %s",
+            (id_consulta,),
+        )
+    return jsonify(mensaje="Consentimiento actualizado.")
+
+
+@bp.get("/consultas/<int:id_consulta>/metricas")
+@login_requerido
+@rol_requerido("profesional")
+def metricas_consulta(id_consulta: int):
+    usuario = usuario_actual()
+    consulta = _consulta_visible(id_consulta, usuario)
+    if consulta["profesional_id"] != usuario["id"]:
+        abort(403)
+    if not consulta["consentimiento_metricas"]:
+        abort(403, description="El paciente no ha otorgado consentimiento.")
+
+    metricas = consultar(
+        """
+        SELECT id, tipo, valor, unidad, medida_en
+        FROM metricas
+        WHERE cuenta_id = %s
+        ORDER BY medida_en DESC
+        LIMIT 200
+        """,
+        (consulta["paciente_id"],),
+    )
+    return jsonify(metricas=metricas)
+
+
+@bp.post("/consultas/<int:id_consulta>/iniciar")
+@login_requerido
+@rol_requerido("profesional")
+def iniciar_consulta(id_consulta: int):
+    usuario = usuario_actual()
+    consulta = _consulta_visible(id_consulta, usuario)
+    if consulta["profesional_id"] != usuario["id"]:
+        abort(403)
+    ejecutar(
+        "UPDATE consultas SET estado = 'en_curso', iniciada_en = NOW() WHERE id = %s AND estado = 'reservada'",
+        (id_consulta,),
+    )
+    return jsonify(mensaje="Consulta iniciada.")
+
+
+@bp.put("/consultas/<int:id_consulta>/atencion")
+@login_requerido
+@rol_requerido("profesional")
+def actualizar_atencion(id_consulta: int):
+    usuario = usuario_actual()
+    consulta = _consulta_visible(id_consulta, usuario)
+    if consulta["profesional_id"] != usuario["id"]:
+        abort(403)
+
+    datos = request.get_json(silent=True) or {}
+    diagnostico = str(datos.get("diagnostico_resumen", "")).strip()
+    notas = str(datos.get("notas_clinicas", "")).strip()
+    ejecutar(
+        "UPDATE consultas SET diagnostico_resumen = %s, notas_clinicas = %s WHERE id = %s",
+        (diagnostico or None, notas or None, id_consulta),
+    )
+    return jsonify(mensaje="Atención actualizada.")
+
+
+@bp.post("/consultas/<int:id_consulta>/finalizar")
+@login_requerido
+@rol_requerido("profesional")
+def finalizar_consulta(id_consulta: int):
+    usuario = usuario_actual()
+    consulta = _consulta_visible(id_consulta, usuario)
+    if consulta["profesional_id"] != usuario["id"]:
+        abort(403)
+
+    with transaccion():
+        ejecutar(
+            "UPDATE consultas SET estado = 'finalizada', finalizada_en = NOW() WHERE id = %s",
+            (id_consulta,),
+        )
+        ejecutar(
+            "UPDATE disponibilidad SET estado = 'atendido' WHERE id = %s",
+            (consulta["disponibilidad_id"],),
+        )
+
+    return jsonify(mensaje="Consulta finalizada.")

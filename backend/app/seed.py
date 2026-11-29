@@ -1,12 +1,4 @@
-"""Datos semilla. Se ejecuta una vez en cada arranque (servicio "seed").
-
-Crea la cuenta de administrador (ADMIN_EMAIL / ADMIN_PASSWORD) y las cuentas
-de prueba de casos/<caso>/caso.json, todas con SEED_PASSWORD. Si una cuenta ya
-existe, no la modifica.
-
-Agregue al final de main() los datos semilla de sus propios módulos
-(saldos iniciales, agentes del catálogo, métricas de ejemplo...).
-"""
+"""Datos semilla idempotentes para HealthSync fase 1."""
 from __future__ import annotations
 
 import os
@@ -19,7 +11,6 @@ import mysql.connector
 from PIL import Image, ImageDraw
 from werkzeug.security import generate_password_hash
 
-from .config import cargar_caso
 
 def parametros_db() -> dict:
     return {
@@ -30,6 +21,7 @@ def parametros_db() -> dict:
         "database": os.environ.get("MYSQL_DATABASE", "app"),
         "connection_timeout": 5,
     }
+
 
 def conectar(intentos: int = 30):
     for intento in range(1, intentos + 1):
@@ -84,6 +76,75 @@ def upsert_perfil(cur, cuenta_id: int, fecha_nacimiento: str, codigo: str, punto
         (cuenta_id, fecha_nacimiento, ruta, nombre, mime, codigo, puntos),
     )
 
+
+def asegurar_saldo_y_apertura(cur, cuenta_id: int, saldo_inicial: int):
+    cur.execute(
+        """
+        INSERT INTO saldos (cuenta_id, saldo_centavos)
+        VALUES (%s, %s)
+        ON DUPLICATE KEY UPDATE cuenta_id = VALUES(cuenta_id)
+        """,
+        (cuenta_id, saldo_inicial),
+    )
+
+    cur.execute(
+        "SELECT id FROM movimientos_credito WHERE cuenta_id = %s AND referencia = %s LIMIT 1",
+        (cuenta_id, f"apertura-{cuenta_id}"),
+    )
+    if cur.fetchone() is None and saldo_inicial > 0:
+        cur.execute(
+            """
+            INSERT INTO movimientos_credito (
+                cuenta_id, tipo, monto_centavos, saldo_resultante_centavos, referencia, descripcion
+            ) VALUES (%s, 'credito', %s, %s, %s, %s)
+            """,
+            (cuenta_id, saldo_inicial, saldo_inicial, f"apertura-{cuenta_id}", "Saldo inicial de apertura"),
+        )
+
+
+def asegurar_disponibilidad(cur, profesional_id: int, inicio: datetime, fin: datetime, costo: int):
+    cur.execute(
+        "SELECT id FROM disponibilidad WHERE profesional_id = %s AND inicio = %s AND fin = %s LIMIT 1",
+        (profesional_id, inicio, fin),
+    )
+    fila = cur.fetchone()
+    if fila is None:
+        cur.execute(
+            """
+            INSERT INTO disponibilidad (profesional_id, inicio, fin, costo_centavos, modalidad, estado)
+            VALUES (%s, %s, %s, %s, 'virtual', 'disponible')
+            """,
+            (profesional_id, inicio, fin, costo),
+        )
+        return cur.lastrowid
+
+    cur.execute("UPDATE disponibilidad SET costo_centavos = %s WHERE id = %s", (costo, int(fila[0])))
+    return int(fila[0])
+
+
+def asegurar_alerta(cur, paciente_id: int, metrica: str, operador: str, umbral: float, profesional_id: int | None, autorizada: int):
+    cur.execute("SELECT id FROM alertas WHERE paciente_id = %s AND metrica = %s LIMIT 1", (paciente_id, metrica))
+    fila = cur.fetchone()
+    if fila is None:
+        cur.execute(
+            """
+            INSERT INTO alertas (paciente_id, metrica, operador, umbral, activa, profesional_id, autorizacion_profesional)
+            VALUES (%s, %s, %s, %s, 1, %s, %s)
+            """,
+            (paciente_id, metrica, operador, umbral, profesional_id, autorizada),
+        )
+        return int(cur.lastrowid)
+
+    alerta_id = int(fila[0])
+    cur.execute(
+        """
+        UPDATE alertas
+        SET operador = %s, umbral = %s, activa = 1, profesional_id = %s, autorizacion_profesional = %s
+        WHERE id = %s
+        """,
+        (operador, umbral, profesional_id, autorizada, alerta_id),
+    )
+    return alerta_id
 
 
 def main() -> int:
@@ -192,7 +253,8 @@ def main() -> int:
             if datos["rol"] == "profesional":
                 tarjeta = crear_tarjeta_si_no_existe(tarjetas_dir, email, datos["nombre"], f"REG-{cuenta_id:06d}")
             upsert_perfil(cur, cuenta_id, datos["fecha"], datos["codigo"], datos["puntos"], tarjeta)
-            
+            asegurar_saldo_y_apertura(cur, cuenta_id, datos["saldo"])
+
             if datos["rol"] == "profesional":
                 estado_s = "aprobada" if datos["estado"] == "activo" else "pendiente"
                 cur.execute("SELECT id FROM solicitudes_profesional WHERE cuenta_id = %s", (cuenta_id,))
@@ -255,7 +317,93 @@ def main() -> int:
                     (id_p1, disp_id, tipo, valor + dia, unidad, momento, f"seed-{tipo}-{dia}"),
                 )
 
-      
+        # Disponibilidad futura
+        id_prof1 = ids["profesional1@healthsync.test"]
+        id_prof2 = ids["profesional2@healthsync.test"]
+        slots = []
+        for idx, profesional_id in enumerate((id_prof1, id_prof2)):
+            for s in range(3):
+                inicio = ahora + timedelta(days=idx + s + 1, hours=9 + s)
+                fin = inicio + timedelta(minutes=45)
+                slot_id = asegurar_disponibilidad(cur, profesional_id, inicio, fin, tarifa + (s * 500))
+                slots.append((slot_id, profesional_id, tarifa + (s * 500), inicio))
+
+        # 2 consultas
+        id_p2 = ids["paciente2@healthsync.test"]
+        slot_hist = min((s for s in slots if s[1] == id_prof1), key=lambda x: x[3])
+        slot_res = max((s for s in slots if s[1] == id_prof2), key=lambda x: x[3])
+
+        cur.execute("SELECT id FROM consultas WHERE disponibilidad_id = %s", (slot_hist[0],))
+        fila = cur.fetchone()
+        if fila is None:
+            cur.execute(
+                """
+                INSERT INTO consultas (
+                    paciente_id, profesional_id, disponibilidad_id, costo_centavos, estado,
+                    consentimiento_metricas, consentimiento_en, diagnostico_resumen,
+                    notas_clinicas, iniciada_en, finalizada_en, creado_en
+                ) VALUES (%s, %s, %s, %s, 'finalizada', 1, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    id_p1,
+                    id_prof1,
+                    slot_hist[0],
+                    slot_hist[2],
+                    ahora - timedelta(days=2, hours=1),
+                    "Control evolutivo estable",
+                    "Paciente con buena adherencia al tratamiento.",
+                    ahora - timedelta(days=2, hours=1),
+                    ahora - timedelta(days=2),
+                    ahora - timedelta(days=2),
+                ),
+            )
+            consulta_hist_id = int(cur.lastrowid)
+        else:
+            consulta_hist_id = int(fila[0])
+            cur.execute(
+                """
+                UPDATE consultas
+                SET estado = 'finalizada', consentimiento_metricas = 1,
+                    diagnostico_resumen = %s, notas_clinicas = %s
+                WHERE id = %s
+                """,
+                ("Control evolutivo estable", "Paciente con buena adherencia al tratamiento.", consulta_hist_id),
+            )
+        cur.execute("UPDATE disponibilidad SET estado = 'atendido', consulta_id = %s WHERE id = %s", (consulta_hist_id, slot_hist[0]))
+
+        cur.execute("SELECT id FROM consultas WHERE disponibilidad_id = %s", (slot_res[0],))
+        fila = cur.fetchone()
+        if fila is None:
+            cur.execute(
+                """
+                INSERT INTO consultas (paciente_id, profesional_id, disponibilidad_id, costo_centavos, estado, consentimiento_metricas, creado_en)
+                VALUES (%s, %s, %s, %s, 'reservada', 0, %s)
+                """,
+                (id_p2, id_prof2, slot_res[0], slot_res[2], ahora - timedelta(hours=8)),
+            )
+            consulta_res_id = int(cur.lastrowid)
+        else:
+            consulta_res_id = int(fila[0])
+            cur.execute("UPDATE consultas SET estado = 'reservada', consentimiento_metricas = 0 WHERE id = %s", (consulta_res_id,))
+        cur.execute("UPDATE disponibilidad SET estado = 'reservado', consulta_id = %s WHERE id = %s", (consulta_res_id, slot_res[0]))
+
+        # Alertas y evento
+        alerta_1 = asegurar_alerta(cur, id_p1, "heart-rate", ">", 120.0, id_prof1, 1)
+        asegurar_alerta(cur, id_p2, "oxygen-saturation", "<", 92.0, None, 0)
+
+        cur.execute(
+            "SELECT id, valor FROM metricas WHERE cuenta_id = %s AND tipo = 'heart-rate' ORDER BY medida_en DESC LIMIT 1",
+            (id_p1,),
+        )
+        metrica = cur.fetchone()
+        if metrica:
+            cur.execute(
+                """
+                INSERT IGNORE INTO alertas_eventos (alerta_id, metrica_id, valor, operador, umbral, correo_paciente_en, creado_en)
+                VALUES (%s, %s, %s, '>', 120, NOW(), NOW())
+                """,
+                (alerta_1, int(metrica[0]), float(metrica[1])),
+            )
 
         conn.commit()
         print("[seed] Datos HealthSync fase 1 insertados/actualizados correctamente.", flush=True)

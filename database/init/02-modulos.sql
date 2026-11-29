@@ -1,5 +1,5 @@
--- Módulos de HealthSync 
-
+-- Módulos de HealthSync (fase 1)
+-- MySQL 8.4, InnoDB, utf8mb4_0900_ai_ci
 
 CREATE TABLE IF NOT EXISTS perfiles (
     cuenta_id BIGINT UNSIGNED PRIMARY KEY,
@@ -48,22 +48,15 @@ CREATE TABLE IF NOT EXISTS referidos (
     CONSTRAINT ck_referidos_puntos CHECK (puntos_otorgados > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE IF NOT EXISTS saldos (
-    cuenta_id BIGINT UNSIGNED PRIMARY KEY,
-    saldo_centavos BIGINT NOT NULL DEFAULT 0,
-    actualizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    CONSTRAINT fk_saldos_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
-    CONSTRAINT ck_saldos_no_negativo CHECK (saldo_centavos >= 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
-CREATE TABLE IF NOT EXISTS notificaciones (
+CREATE TABLE IF NOT EXISTS canjes_premium (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    tipo VARCHAR(40) NOT NULL,
-    referencia VARCHAR(80) NOT NULL,
-    destinatario VARCHAR(254) NOT NULL,
+    cuenta_id BIGINT UNSIGNED NOT NULL,
+    puntos_usados INT NOT NULL,
+    meses INT NOT NULL,
     creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_notificacion_unica UNIQUE (tipo, referencia, destinatario),
-    INDEX ix_notificaciones_destinatario (destinatario)
+    CONSTRAINT fk_canjes_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    CONSTRAINT ck_canjes_puntos CHECK (puntos_usados > 0),
+    CONSTRAINT ck_canjes_meses CHECK (meses > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS dispositivos (
@@ -95,4 +88,115 @@ CREATE TABLE IF NOT EXISTS metricas (
     CONSTRAINT fk_metricas_dispositivo FOREIGN KEY (dispositivo_id) REFERENCES dispositivos(id) ON DELETE CASCADE,
     INDEX ix_metricas_cuenta_tipo_fecha (cuenta_id, tipo, medida_en),
     INDEX ix_metricas_fecha (medida_en)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS saldos (
+    cuenta_id BIGINT UNSIGNED PRIMARY KEY,
+    saldo_centavos BIGINT NOT NULL DEFAULT 0,
+    actualizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_saldos_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    CONSTRAINT ck_saldos_no_negativo CHECK (saldo_centavos >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS movimientos_credito (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    cuenta_id BIGINT UNSIGNED NOT NULL,
+    tipo ENUM('credito','debito','transferencia_entrante','transferencia_saliente','cobro_consulta','reembolso','canje') NOT NULL,
+    monto_centavos BIGINT NOT NULL,
+    saldo_resultante_centavos BIGINT NOT NULL,
+    referencia VARCHAR(80) NULL,
+    descripcion VARCHAR(255) NOT NULL,
+    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_movimientos_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    CONSTRAINT ck_movimientos_monto CHECK (monto_centavos > 0),
+    CONSTRAINT ck_movimientos_saldo CHECK (saldo_resultante_centavos >= 0),
+    INDEX ix_movimientos_cuenta_fecha (cuenta_id, creado_en)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS disponibilidad (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    profesional_id BIGINT UNSIGNED NOT NULL,
+    inicio DATETIME NOT NULL,
+    fin DATETIME NOT NULL,
+    costo_centavos BIGINT NOT NULL,
+    modalidad VARCHAR(30) NOT NULL DEFAULT 'virtual',
+    estado ENUM('disponible','reservado','atendido','cancelado') NOT NULL DEFAULT 'disponible',
+    consulta_id BIGINT UNSIGNED NULL,
+    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_disponibilidad_profesional FOREIGN KEY (profesional_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    CONSTRAINT ck_disponibilidad_intervalo CHECK (fin > inicio),
+    CONSTRAINT ck_disponibilidad_costo CHECK (costo_centavos >= 0),
+    INDEX ix_disponibilidad_profesional_inicio (profesional_id, inicio),
+    INDEX ix_disponibilidad_estado_inicio (estado, inicio)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS consultas (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    paciente_id BIGINT UNSIGNED NOT NULL,
+    profesional_id BIGINT UNSIGNED NOT NULL,
+    disponibilidad_id BIGINT UNSIGNED NOT NULL,
+    costo_centavos BIGINT NOT NULL,
+    estado ENUM('reservada','en_curso','finalizada','cancelada') NOT NULL DEFAULT 'reservada',
+    consentimiento_metricas TINYINT(1) NOT NULL DEFAULT 0,
+    consentimiento_en DATETIME NULL,
+    diagnostico_resumen VARCHAR(500) NULL,
+    notas_clinicas TEXT NULL,
+    iniciada_en DATETIME NULL,
+    finalizada_en DATETIME NULL,
+    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_consultas_disponibilidad UNIQUE (disponibilidad_id),
+    CONSTRAINT fk_consultas_paciente FOREIGN KEY (paciente_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    CONSTRAINT fk_consultas_profesional FOREIGN KEY (profesional_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    CONSTRAINT fk_consultas_disponibilidad FOREIGN KEY (disponibilidad_id) REFERENCES disponibilidad(id) ON DELETE CASCADE,
+    CONSTRAINT ck_consultas_costo CHECK (costo_centavos >= 0),
+    INDEX ix_consultas_paciente_fecha (paciente_id, creado_en),
+    INDEX ix_consultas_profesional_fecha (profesional_id, creado_en),
+    INDEX ix_consultas_estado (estado)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+ALTER TABLE disponibilidad
+    ADD CONSTRAINT fk_disponibilidad_consulta
+    FOREIGN KEY (consulta_id) REFERENCES consultas(id) ON DELETE CASCADE;
+
+CREATE TABLE IF NOT EXISTS alertas (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    paciente_id BIGINT UNSIGNED NOT NULL,
+    metrica ENUM('heart-rate','step-count','oxygen-saturation','sleep-duration') NOT NULL,
+    operador ENUM('>','>=','<','<=') NOT NULL,
+    umbral DECIMAL(10,2) NOT NULL,
+    activa TINYINT(1) NOT NULL DEFAULT 1,
+    profesional_id BIGINT UNSIGNED NULL,
+    autorizacion_profesional TINYINT(1) NOT NULL DEFAULT 0,
+    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    actualizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_alertas_paciente FOREIGN KEY (paciente_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    CONSTRAINT fk_alertas_profesional FOREIGN KEY (profesional_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    INDEX ix_alertas_paciente_activa (paciente_id, activa),
+    INDEX ix_alertas_profesional_autorizada (profesional_id, autorizacion_profesional)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS alertas_eventos (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    alerta_id BIGINT UNSIGNED NOT NULL,
+    metrica_id BIGINT UNSIGNED NOT NULL,
+    valor DECIMAL(10,2) NOT NULL,
+    operador ENUM('>','>=','<','<=') NOT NULL,
+    umbral DECIMAL(10,2) NOT NULL,
+    correo_paciente_en DATETIME NULL,
+    correo_profesional_en DATETIME NULL,
+    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_alerta_metrica UNIQUE (alerta_id, metrica_id),
+    CONSTRAINT fk_eventos_alerta FOREIGN KEY (alerta_id) REFERENCES alertas(id) ON DELETE CASCADE,
+    CONSTRAINT fk_eventos_metrica FOREIGN KEY (metrica_id) REFERENCES metricas(id) ON DELETE CASCADE,
+    INDEX ix_eventos_creado (creado_en)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS notificaciones (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    tipo VARCHAR(40) NOT NULL,
+    referencia VARCHAR(80) NOT NULL,
+    destinatario VARCHAR(254) NOT NULL,
+    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_notificacion_unica UNIQUE (tipo, referencia, destinatario),
+    INDEX ix_notificaciones_destinatario (destinatario)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

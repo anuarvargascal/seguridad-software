@@ -5,7 +5,15 @@ import traceback
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-from . import db, rutas_auth, rutas_generales, rutas_internas,rutas_admin, rutas_wearables
+from . import (
+    db, 
+    rutas_auth, 
+    rutas_generales, 
+    rutas_internas,
+    rutas_admin, 
+    rutas_wearables,  
+    rutas_consultas,
+    rutas_directorio)
 from .config import cargar_configuracion
 
 
@@ -19,7 +27,9 @@ def create_app() -> Flask:
     app.register_blueprint(rutas_auth.bp)
     app.register_blueprint(rutas_internas.bp)
     app.register_blueprint(rutas_admin.bp)
+    app.register_blueprint(rutas_directorio.bp)
     app.register_blueprint(rutas_wearables.bp)
+    app.register_blueprint(rutas_consultas.bp)
     app.teardown_appcontext(db.cerrar)
 
     @app.after_request

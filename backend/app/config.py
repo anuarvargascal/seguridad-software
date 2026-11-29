@@ -53,4 +53,5 @@ def cargar_configuracion() -> dict:
         "TARJETAS_DIR": os.environ.get("TARJETAS_DIR", "/var/lib/healthsync/tarjetas"),
         "CORS_ORIGINS": _lista_origenes(os.environ.get("CORS_ORIGINS", "")),
         "IMPORTACION_DIAS_MAX": int(os.environ.get("IMPORTACION_DIAS_MAX", "30")),
+        "TARIFA_CONSULTA_CENTAVOS": int(os.environ.get("TARIFA_CONSULTA_CENTAVOS", "8000")),
     }
