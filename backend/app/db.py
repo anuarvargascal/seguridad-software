@@ -1,9 +1,6 @@
-"""Acceso a la base de datos.
+"""Acceso a la base de datos reutilizando una conexión por request."""
+from contextlib import contextmanager
 
-    consultar("SELECT * FROM cuentas WHERE id = %s", (id_cuenta,), uno=True)
-    ejecutar("UPDATE cuentas SET nombre = %s WHERE id = %s", (nombre, id_cuenta))
-    confirmar()
-"""
 import mysql.connector
 from flask import current_app, g
 
@@ -20,24 +17,54 @@ def cerrar(_excepcion=None):
         db.close()
 
 
-def consultar(sql: str, parametros: tuple = (), uno: bool = False):
+def consultar(sql: str, parametros: tuple = ()) -> list[dict]:
     cursor = conexion().cursor(dictionary=True)
     try:
         cursor.execute(sql, parametros)
-        return cursor.fetchone() if uno else cursor.fetchall()
+        return cursor.fetchall()
     finally:
         cursor.close()
 
 
-def ejecutar(sql: str, parametros: tuple = ()) -> int:
-    """Ejecuta INSERT/UPDATE/DELETE. Devuelve el id insertado (si aplica)."""
+def consultar_uno(sql: str, parametros: tuple = ()) -> dict | None:
+    cursor = conexion().cursor(dictionary=True)
+    try:
+        cursor.execute(sql, parametros)
+        return cursor.fetchone()
+    finally:
+        cursor.close()
+
+
+def ejecutar(sql: str, parametros: tuple = (), devolver_id: bool = False) -> int:
     cursor = conexion().cursor()
     try:
         cursor.execute(sql, parametros)
-        return cursor.lastrowid
+        resultado = cursor.lastrowid if devolver_id else cursor.rowcount
+        # Fuera de un bloque transaccion() la escritura se confirma de inmediato.
+        # Dentro de transaccion() el commit lo hace el propio bloque.
+        if not g.get("en_transaccion"):
+            conexion().commit()
+        return resultado
     finally:
         cursor.close()
 
 
 def confirmar():
     conexion().commit()
+
+
+def deshacer():
+    conexion().rollback()
+
+
+@contextmanager
+def transaccion():
+    g.en_transaccion = True
+    try:
+        yield conexion()
+        conexion().commit()
+    except Exception:
+        conexion().rollback()
+        raise
+    finally:
+        g.en_transaccion = False

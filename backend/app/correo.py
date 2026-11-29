@@ -1,9 +1,11 @@
-"""Envío de correo. En la plantilla todo correo llega a Mailpit (http://localhost:8025)."""
+"""Envío de correo. En la plantilla todo correo llega a Mailpit."""
 import logging
 import smtplib
 from email.message import EmailMessage
 
 from flask import current_app
+
+from .db import ejecutar
 
 log = logging.getLogger(__name__)
 
@@ -21,3 +23,13 @@ def enviar(destinatario: str, asunto: str, cuerpo: str) -> bool:
     except (OSError, smtplib.SMTPException):
         log.exception("No se pudo enviar el correo '%s'", asunto)
         return False
+
+
+def enviar_una_vez(tipo: str, referencia: str, destinatario: str, asunto: str, cuerpo: str) -> bool:
+    filas = ejecutar(
+        "INSERT IGNORE INTO notificaciones (tipo, referencia, destinatario) VALUES (%s, %s, %s)",
+        (tipo, referencia, destinatario.lower().strip()),
+    )
+    if filas == 0:
+        return False
+    return enviar(destinatario, asunto, cuerpo)

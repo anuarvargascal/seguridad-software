@@ -1,21 +1,44 @@
 """Registro, inicio y cierre de sesión."""
-import hashlib
+from __future__ import annotations
+
+import random
+import string
+from datetime import date
 
 from flask import Blueprint, abort, current_app, jsonify, request, session
 
 from . import correo
-from .db import confirmar, consultar, ejecutar
-from .seguridad import login_requerido, usuario_actual
+from .db import consultar_uno, ejecutar, transaccion
+from .imagenes import guardar_tarjeta
+from .seguridad import hash_password, login_requerido, usuario_actual, verificar_password
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 
-def hash_password(password: str) -> str:
-    return hashlib.md5(password.encode()).hexdigest()
-
-
 def _datos() -> dict:
     return request.get_json(silent=True) or request.form.to_dict()
+
+
+def _fecha(valor: str | None) -> date | None:
+    if not valor:
+        return None
+    try:
+        return date.fromisoformat(valor)
+    except ValueError:
+        abort(400, description="La fecha_nacimiento debe estar en formato YYYY-MM-DD.")
+
+
+def _codigo_referido() -> str:
+    return "HS-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+
+
+def _codigo_unico() -> str:
+    for _ in range(20):
+        codigo = _codigo_referido()
+        existe = consultar_uno("SELECT cuenta_id FROM perfiles WHERE codigo_referido = %s", (codigo,))
+        if not existe:
+            return codigo
+    abort(500, description="No fue posible generar un código de referido.")
 
 
 @bp.post("/registro")
@@ -24,23 +47,84 @@ def registro():
     nombre = str(datos.get("nombre", "")).strip()
     email = str(datos.get("email", "")).strip().lower()
     password = str(datos.get("password", ""))
-    rol = datos.get("rol", "")
+    rol = str(datos.get("rol", "")).strip()
+    fecha_nacimiento = _fecha(datos.get("fecha_nacimiento"))
+    codigo_referido = str(datos.get("codigo_referido", "")).strip().upper() or None
 
     if not nombre or not email or "@" not in email:
-        abort(400, description="Nombre y correo son obligatorios.")
-    if len(password) < 6:
-        abort(400, description="La contraseña debe tener al menos 6 caracteres.")
-
-    if consultar("SELECT id FROM cuentas WHERE email = %s", (email,), uno=True):
-        return jsonify(error="El correo ya está registrado."), 409
+        abort(400, description="Nombre y correo válidos son obligatorios.")
+    if len(password) < 8:
+        abort(400, description="La contraseña debe tener al menos 8 caracteres.")
+    if not fecha_nacimiento:
+        abort(400, description="La fecha de nacimiento es obligatoria.")
 
     roles = current_app.config["CASO"]["roles"]
-    estado = "pendiente" if roles.get(rol, {}).get("requiere_aprobacion") else "activo"
-    ejecutar(
-        "INSERT INTO cuentas (nombre, email, password_hash, rol, estado) VALUES (%s, %s, %s, %s, %s)",
-        (nombre, email, hash_password(password), rol, estado),
-    )
-    confirmar()
+    rol_info = roles.get(rol)
+    if not rol_info or not rol_info.get("registro_publico"):
+        abort(400, description="Rol inválido para registro público.")
+
+    if consultar_uno("SELECT id FROM cuentas WHERE email = %s", (email,)):
+        return jsonify(error="El correo ya está registrado."), 409
+
+    datos_tarjeta = None
+    if rol == "profesional":
+        datos_tarjeta = guardar_tarjeta(request.files.get("tarjeta"))
+
+    estado = "pendiente" if rol_info.get("requiere_aprobacion") else "activo"
+    referido_por_id = None
+
+    if codigo_referido:
+        referidor = consultar_uno(
+            """
+            SELECT p.cuenta_id, c.estado
+            FROM perfiles p
+            JOIN cuentas c ON c.id = p.cuenta_id
+            WHERE p.codigo_referido = %s
+            """,
+            (codigo_referido,),
+        )
+        if not referidor or referidor["estado"] != "activo":
+            abort(400, description="El código de referido no es válido.")
+        referido_por_id = referidor["cuenta_id"]
+
+    with transaccion():
+        cuenta_id = ejecutar(
+            "INSERT INTO cuentas (nombre, email, password_hash, rol, estado) VALUES (%s, %s, %s, %s, %s)",
+            (nombre, email, hash_password(password), rol, estado),
+            devolver_id=True,
+        )
+        ejecutar(
+            """
+            INSERT INTO perfiles (
+                cuenta_id, fecha_nacimiento, tarjeta_ruta, tarjeta_nombre_original,
+                tarjeta_mime, codigo_referido, referido_por, puntos
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, 0)
+            """,
+            (
+                cuenta_id,
+                fecha_nacimiento,
+                datos_tarjeta["ruta"] if datos_tarjeta else None,
+                datos_tarjeta["nombre_original"] if datos_tarjeta else None,
+                datos_tarjeta["mime"] if datos_tarjeta else None,
+                _codigo_unico(),
+                referido_por_id,
+            ),
+        )
+        ejecutar("INSERT INTO saldos (cuenta_id, saldo_centavos) VALUES (%s, %s)", (cuenta_id, 0))
+
+        if rol == "profesional":
+            ejecutar(
+                "INSERT INTO solicitudes_profesional (cuenta_id, estado, origen) VALUES (%s, 'pendiente', 'registro')",
+                (cuenta_id,),
+            )
+
+        if referido_por_id:
+            puntos = current_app.config["REFERIDO_PUNTOS"]
+            ejecutar(
+                "INSERT IGNORE INTO referidos (referidor_id, referido_id, puntos_otorgados) VALUES (%s, %s, %s)",
+                (referido_por_id, cuenta_id, puntos),
+            )
+            ejecutar("UPDATE perfiles SET puntos = puntos + %s WHERE cuenta_id = %s", (puntos, referido_por_id))
 
     texto = (
         "Su cuenta fue creada y quedó pendiente de aprobación."
@@ -48,7 +132,7 @@ def registro():
         else "Su cuenta fue creada y ya puede iniciar sesión."
     )
     correo.enviar(email, "Registro recibido", f"Hola {nombre}. {texto}")
-    return jsonify(mensaje=texto), 201
+    return jsonify(mensaje=texto, estado=estado), 201
 
 
 @bp.post("/ingresar")
@@ -57,24 +141,26 @@ def ingresar():
     email = str(datos.get("email", "")).strip().lower()
     password = str(datos.get("password", ""))
 
-    cuenta = consultar(
-        f"SELECT * FROM cuentas WHERE email = '{email}' AND password_hash = '{hash_password(password)}'",
-        uno=True,
-    )
-    if not cuenta:
+    cuenta = consultar_uno("SELECT id, nombre, email, rol, estado, password_hash FROM cuentas WHERE email = %s", (email,))
+    if not cuenta or not verificar_password(cuenta["password_hash"], password):
         return jsonify(error="Correo o contraseña incorrectos."), 401
     if cuenta["estado"] != "activo":
         return jsonify(error=f"La cuenta está en estado '{cuenta['estado']}'."), 403
 
     session.permanent = True
     session["id_cuenta"] = cuenta["id"]
-    session["nombre"] = cuenta["nombre"]
-    session["email"] = cuenta["email"]
-    session["rol"] = cuenta["rol"]
-    return jsonify(usuario=cuenta)
+    return jsonify(
+        usuario={
+            "id": cuenta["id"],
+            "nombre": cuenta["nombre"],
+            "email": cuenta["email"],
+            "rol": cuenta["rol"],
+            "estado": cuenta["estado"],
+        }
+    )
 
 
-@bp.route("/salir", methods=["GET", "POST"])
+@bp.post("/salir")
 def salir():
     session.clear()
     return jsonify(mensaje="Sesión cerrada.")
@@ -83,4 +169,14 @@ def salir():
 @bp.get("/yo")
 @login_requerido
 def yo():
-    return jsonify(usuario=usuario_actual())
+    usuario = usuario_actual()
+    perfil = consultar_uno(
+        "SELECT fecha_nacimiento, codigo_referido, puntos, premium_hasta FROM perfiles WHERE cuenta_id = %s",
+        (usuario["id"],),
+    )
+    saldo = consultar_uno("SELECT saldo_centavos FROM saldos WHERE cuenta_id = %s", (usuario["id"],))
+    return jsonify(
+        usuario=usuario,
+        perfil=perfil,
+        saldo_centavos=(saldo or {}).get("saldo_centavos", 0),
+    )

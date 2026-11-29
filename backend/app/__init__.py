@@ -5,7 +5,7 @@ import traceback
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-from . import db, rutas_auth, rutas_generales, rutas_internas
+from . import db, rutas_auth, rutas_generales, rutas_internas,rutas_admin
 from .config import cargar_configuracion
 
 
@@ -18,17 +18,24 @@ def create_app() -> Flask:
     app.register_blueprint(rutas_generales.bp)
     app.register_blueprint(rutas_auth.bp)
     app.register_blueprint(rutas_internas.bp)
+    app.register_blueprint(rutas_admin.bp)
     app.teardown_appcontext(db.cerrar)
 
     @app.after_request
-    def cors(respuesta):
-        # Permite consumir la API desde el servidor de desarrollo de Vite u otros clientes.
+    def post_procesar_respuesta(respuesta):
         origen = request.headers.get("Origin")
-        if origen:
+        origenes = app.config.get("CORS_ORIGINS", [])
+        if origen and origen in origenes:
             respuesta.headers["Access-Control-Allow-Origin"] = origen
+            respuesta.headers["Vary"] = "Origin"
             respuesta.headers["Access-Control-Allow-Credentials"] = "true"
             respuesta.headers["Access-Control-Allow-Headers"] = "Content-Type"
             respuesta.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+
+        respuesta.headers["X-Content-Type-Options"] = "nosniff"
+        respuesta.headers["X-Frame-Options"] = "DENY"
+        respuesta.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        respuesta.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'"
         return respuesta
 
     @app.errorhandler(HTTPException)

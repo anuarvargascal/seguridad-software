@@ -26,6 +26,9 @@ def parametros_db() -> dict:
         "connection_timeout": 5,
     }
 
+def _lista_origenes(texto: str) -> list[str]:
+    return [origen.strip() for origen in texto.split(",") if origen.strip()]
+
 
 def cargar_configuracion() -> dict:
     caso = cargar_caso()
@@ -44,4 +47,9 @@ def cargar_configuracion() -> dict:
         "MAIL_FROM": os.environ.get("MAIL_FROM", f"no-responder@{caso['clave']}.test"),
         "EXTERNAL_API_BASE_URL": url_externa.rstrip("/"),
         "EXTERNAL_API_KEY": os.environ.get("EXTERNAL_API_KEY", ""),
+        "REFERIDO_PUNTOS": int(os.environ.get("REFERIDO_PUNTOS", "100")),
+        "IMAGEN_MAX_BYTES": int(os.environ.get("IMAGEN_MAX_BYTES", str(2 * 1024 * 1024))),
+        "MAX_CONTENT_LENGTH": int(os.environ.get("IMAGEN_MAX_BYTES", str(2 * 1024 * 1024))),
+        "TARJETAS_DIR": os.environ.get("TARJETAS_DIR", "/var/lib/healthsync/tarjetas"),
+        "CORS_ORIGINS": _lista_origenes(os.environ.get("CORS_ORIGINS", "")),
     }

@@ -2,7 +2,7 @@
 from flask import Blueprint, abort, current_app, jsonify, request, session
 
 from . import api_externa
-from .db import confirmar, consultar, ejecutar
+from .db import confirmar, consultar, ejecutar,consultar_uno
 from .seguridad import login_requerido
 
 bp = Blueprint("general", __name__, url_prefix="/api")
@@ -10,7 +10,7 @@ bp = Blueprint("general", __name__, url_prefix="/api")
 
 @bp.get("/salud")
 def salud():
-    consultar("SELECT 1 AS ok", uno=True)
+    consultar_uno("SELECT 1 AS ok")
     return jsonify(estado="ok")
 
 
