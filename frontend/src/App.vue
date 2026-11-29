@@ -49,6 +49,7 @@ async function salir() {
           <li v-if="sesion.usuario" class="nav-item"><RouterLink class="nav-link" to="/panel">Panel</RouterLink></li>
           <li v-if="sesion.usuario" class="nav-item"><RouterLink class="nav-link" to="/consultas">Consultas</RouterLink></li>
           <li v-if="esPaciente" class="nav-item"><RouterLink class="nav-link" to="/wearables">Wearables</RouterLink></li>
+          <li v-if="esPaciente || esProfesional" class="nav-item"><RouterLink class="nav-link" to="/alertas">Alertas</RouterLink></li>
           <li v-if="esProfesional" class="nav-item"><RouterLink class="nav-link" to="/disponibilidad">Disponibilidad</RouterLink></li>
           <li v-if="esAdmin" class="nav-item"><RouterLink class="nav-link" to="/admin/solicitudes">Admin solicitudes</RouterLink></li>
         </ul>

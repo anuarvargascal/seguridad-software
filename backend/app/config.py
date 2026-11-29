@@ -26,6 +26,7 @@ def parametros_db() -> dict:
         "connection_timeout": 5,
     }
 
+
 def _lista_origenes(texto: str) -> list[str]:
     return [origen.strip() for origen in texto.split(",") if origen.strip()]
 
@@ -36,8 +37,8 @@ def cargar_configuracion() -> dict:
     return {
         "SECRET_KEY": os.environ.get("SECRET_KEY", "plantilla-secreta"),
         "SESSION_COOKIE_NAME": "sesion",
-        # El frontend revisa la cookie para saber si hay una sesión abierta.
-        "SESSION_COOKIE_HTTPONLY": False,
+        "SESSION_COOKIE_HTTPONLY": True,
+        "SESSION_COOKIE_SAMESITE": "Lax",
         "PERMANENT_SESSION_LIFETIME": timedelta(days=30),
         "CASO": caso,
         "DB": parametros_db(),
@@ -47,11 +48,16 @@ def cargar_configuracion() -> dict:
         "MAIL_FROM": os.environ.get("MAIL_FROM", f"no-responder@{caso['clave']}.test"),
         "EXTERNAL_API_BASE_URL": url_externa.rstrip("/"),
         "EXTERNAL_API_KEY": os.environ.get("EXTERNAL_API_KEY", ""),
+       
         "REFERIDO_PUNTOS": int(os.environ.get("REFERIDO_PUNTOS", "100")),
+        "PREMIUM_PUNTOS_POR_MES": int(os.environ.get("PREMIUM_PUNTOS_POR_MES", "500")),
+        "SALDO_INICIAL_PACIENTE_CENTAVOS": int(os.environ.get("SALDO_INICIAL_PACIENTE_CENTAVOS", "50000")),
+        "SALDO_INICIAL_PROFESIONAL_CENTAVOS": int(os.environ.get("SALDO_INICIAL_PROFESIONAL_CENTAVOS", "20000")),
+        "SALDO_INICIAL_ADMIN_CENTAVOS": int(os.environ.get("SALDO_INICIAL_ADMIN_CENTAVOS", "0")),
+        "TARIFA_CONSULTA_CENTAVOS": int(os.environ.get("TARIFA_CONSULTA_CENTAVOS", "8000")),
+        "IMPORTACION_DIAS_MAX": int(os.environ.get("IMPORTACION_DIAS_MAX", "30")),
         "IMAGEN_MAX_BYTES": int(os.environ.get("IMAGEN_MAX_BYTES", str(2 * 1024 * 1024))),
         "MAX_CONTENT_LENGTH": int(os.environ.get("IMAGEN_MAX_BYTES", str(2 * 1024 * 1024))),
         "TARJETAS_DIR": os.environ.get("TARJETAS_DIR", "/var/lib/healthsync/tarjetas"),
         "CORS_ORIGINS": _lista_origenes(os.environ.get("CORS_ORIGINS", "")),
-        "IMPORTACION_DIAS_MAX": int(os.environ.get("IMPORTACION_DIAS_MAX", "30")),
-        "TARIFA_CONSULTA_CENTAVOS": int(os.environ.get("TARIFA_CONSULTA_CENTAVOS", "8000")),
     }

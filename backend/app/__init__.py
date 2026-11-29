@@ -13,7 +13,8 @@ from . import (
     rutas_admin, 
     rutas_wearables,  
     rutas_consultas,
-    rutas_directorio)
+    rutas_directorio,
+    rutas_alertas,)
 from .config import cargar_configuracion
 
 
@@ -30,6 +31,7 @@ def create_app() -> Flask:
     app.register_blueprint(rutas_directorio.bp)
     app.register_blueprint(rutas_wearables.bp)
     app.register_blueprint(rutas_consultas.bp)
+    app.register_blueprint(rutas_alertas.bp)
     app.teardown_appcontext(db.cerrar)
 
     @app.after_request

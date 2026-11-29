@@ -1,113 +1,123 @@
-// Robot periódico (servicio "worker").
-//
-// Cada WORKER_INTERVAL_SECONDS segundos consulta al backend las cuentas
-// pendientes de aprobación (/api/internal/pendientes) y deja un registro de
-// cada una. Cada grupo amplía ejecutar_ciclo() con la lógica de sus robots:
-// aprobación automática, despacho de ejecuciones programadas, monitoreo de
-// alertas, etc.
+// Robot periódico (servicio "worker") con dos ciclos independientes:
+// - aprobación automática de profesionales
+// - monitoreo de alertas de salud
 
 #include <curl/curl.h>
 
+#include <chrono>
 #include <csignal>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
-#include <unistd.h>
+#include <thread>
 
-static volatile bool detener = false;
+static volatile sig_atomic_t detener = 0;
 
-static void manejar_senal(int) { detener = true; }
+static void manejar_senal(int) { detener = 1; }
 
-static size_t acumular(char* datos, size_t tam, size_t n, void* destino) {
-    static_cast<std::string*>(destino)->append(datos, tam * n);
+static size_t acumular(void* datos, size_t tam, size_t n, void* destino) {
+    static_cast<std::string*>(destino)->append(static_cast<char*>(datos), tam * n);
     return tam * n;
 }
 
-static std::string get(const std::string& url, const std::string& token, long* codigo) {
-    std::string cuerpo;
+static long post_json(const std::string& url, const std::string& token, const std::string& cuerpo, std::string& respuesta) {
     CURL* curl = curl_easy_init();
-    if (!curl) return cuerpo;
+    if (!curl) {
+        return 0;
+    }
 
-    std::string encabezado = "X-Internal-Token: " + token;
-    curl_slist* encabezados = curl_slist_append(nullptr, encabezado.c_str());
+    long codigo = 0;
+    std::string encabezado_token = "X-Internal-Token: " + token;
+    struct curl_slist* encabezados = nullptr;
+    encabezados = curl_slist_append(encabezados, "Content-Type: application/json");
+    encabezados = curl_slist_append(encabezados, encabezado_token.c_str());
+
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, encabezados);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, cuerpo.c_str());
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(cuerpo.size()));
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, acumular);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &cuerpo);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &respuesta);
 
-    if (curl_easy_perform(curl) == CURLE_OK) {
-        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, codigo);
-    } else {
-        *codigo = 0;
+    CURLcode rc = curl_easy_perform(curl);
+    if (rc == CURLE_OK) {
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &codigo);
     }
+
     curl_slist_free_all(encabezados);
     curl_easy_cleanup(curl);
-    return cuerpo;
+    return codigo;
 }
 
-// Registra una cuenta pendiente en el log del robot.
-static void registrar_pendiente(const char* id, const char* nombre_cuenta, const char* email) {
-    char nombre[64];
-    strcpy(nombre, nombre_cuenta);
-
-    char comando[512];
-    sprintf(comando, "echo \"[robot] Pendiente #%s: %s <%s>\" | tee -a /tmp/robot.log", id, nombre, email);
-    system(comando);
+static int leer_entero_env(const char* nombre, int defecto) {
+    const char* valor = std::getenv(nombre);
+    if (!valor) {
+        return defecto;
+    }
+    try {
+        int convertido = std::stoi(valor);
+        return convertido > 0 ? convertido : defecto;
+    } catch (...) {
+        return defecto;
+    }
 }
 
-static void ejecutar_ciclo(const std::string& backend, const std::string& token) {
-    long codigo = 0;
-    std::string respuesta = get(backend + "/api/internal/pendientes", token, &codigo);
-    if (codigo != 200) {
-        std::cout << "[robot] El backend respondió " << codigo << std::endl;
-        return;
-    }
-
-    std::istringstream lineas(respuesta);
-    std::string linea;
-    int total = 0;
-    while (std::getline(lineas, linea)) {
-        size_t a = linea.find('|');
-        size_t b = linea.rfind('|');
-        if (a == std::string::npos || a == b) continue;
-        std::string id = linea.substr(0, a);
-        std::string nombre = linea.substr(a + 1, b - a - 1);
-        std::string email = linea.substr(b + 1);
-        registrar_pendiente(id.c_str(), nombre.c_str(), email.c_str());
-        total++;
-    }
-    std::cout << "[robot] Ciclo terminado. Cuentas pendientes: " << total << std::endl;
-
-    // TODO (cada grupo): lógica de sus robots.
+static void registrar_log(std::ofstream& log, const std::string& texto) {
+    std::cout << texto << std::endl;
+    log << texto << '\n';
+    log.flush();
 }
 
 int main() {
-    signal(SIGTERM, manejar_senal);
-    signal(SIGINT, manejar_senal);
+    std::signal(SIGTERM, manejar_senal);
+    std::signal(SIGINT, manejar_senal);
 
-    const char* backend = getenv("BACKEND_URL");
-    const char* token = getenv("WORKER_TOKEN");
-    const char* intervalo_txt = getenv("WORKER_INTERVAL_SECONDS");
-    std::string url_backend = backend ? backend : "http://backend:8000";
-    std::string token_worker = token ? token : "worker-token";
-    int intervalo = intervalo_txt ? atoi(intervalo_txt) : 60;
-    if (intervalo < 1) intervalo = 60;
+    const std::string backend = std::getenv("BACKEND_URL") ? std::getenv("BACKEND_URL") : "http://backend:8000";
+    const std::string token = std::getenv("WORKER_TOKEN") ? std::getenv("WORKER_TOKEN") : "worker-token";
 
+    const int respaldo = leer_entero_env("WORKER_INTERVAL_SECONDS", 60);
+    const int approval_interval = leer_entero_env("APPROVAL_INTERVAL_SECONDS", respaldo);
+    const int monitor_interval = leer_entero_env("MONITOR_INTERVAL_SECONDS", 1);
+
+    std::ofstream log("/tmp/robot.log", std::ios::app);
     curl_global_init(CURL_GLOBAL_DEFAULT);
-    std::cout << "[robot] Iniciado. Intervalo: " << intervalo << " s" << std::endl;
+
+    auto proxima_aprobacion = std::chrono::steady_clock::now();
+    auto proximo_monitoreo = std::chrono::steady_clock::now();
+
+    std::ostringstream inicio;
+    inicio << "[robot] Iniciado. aprobación=" << approval_interval << "s monitoreo=" << monitor_interval << "s";
+    registrar_log(log, inicio.str());
 
     while (!detener) {
-        ejecutar_ciclo(url_backend, token_worker);
-        for (int i = 0; i < intervalo * 5 && !detener; i++) {
-            usleep(200000);
+        auto ahora = std::chrono::steady_clock::now();
+
+        if (ahora >= proxima_aprobacion) {
+            std::string respuesta;
+            long codigo = post_json(backend + "/api/internal/aprobaciones/ejecutar", token, "{}", respuesta);
+            std::ostringstream linea;
+            linea << "[robot] aprobación codigo=" << codigo << " respuesta=" << (respuesta.empty() ? "(vacía)" : respuesta);
+            registrar_log(log, linea.str());
+            proxima_aprobacion = ahora + std::chrono::seconds(approval_interval);
         }
+
+        if (ahora >= proximo_monitoreo) {
+            std::string respuesta;
+            long codigo = post_json(backend + "/api/internal/alertas/evaluar", token, "{}", respuesta);
+            std::ostringstream linea;
+            linea << "[robot] monitoreo codigo=" << codigo << " respuesta=" << (respuesta.empty() ? "(vacía)" : respuesta);
+            registrar_log(log, linea.str());
+            proximo_monitoreo = ahora + std::chrono::seconds(monitor_interval);
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 
+    registrar_log(log, "[robot] Detenido.");
     curl_global_cleanup();
-    std::cout << "[robot] Detenido." << std::endl;
     return 0;
 }

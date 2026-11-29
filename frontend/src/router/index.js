@@ -10,6 +10,7 @@ import WearablesView from "@/views/WearablesView.vue";
 import DisponibilidadView from "@/views/DisponibilidadView.vue";
 import ConsultasView from "@/views/ConsultasView.vue";
 import AtencionView from "@/views/AtencionView.vue";
+import AlertasView from "@/views/AlertasView.vue";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -44,6 +45,12 @@ const router = createRouter({
       name: "atencion",
       component: AtencionView,
       meta: { requiereSesion: true, roles: ["profesional"] },
+    },
+    {
+      path: "/alertas",
+      name: "alertas",
+      component: AlertasView,
+      meta: { requiereSesion: true, roles: ["paciente", "profesional"] },
     },
   ],
 });
