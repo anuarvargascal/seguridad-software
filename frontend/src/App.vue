@@ -45,9 +45,11 @@ async function salir() {
       <div id="menu-principal" class="collapse navbar-collapse">
         <ul class="navbar-nav me-auto mb-2 mb-lg-0">
           <li class="nav-item"><RouterLink class="nav-link" to="/">Inicio</RouterLink></li>
-          <li class="nav-item"><RouterLink class="nav-link" to="/directorio">Directorio</RouterLink></li>
+          <li v-if="esPaciente" class="nav-item"><RouterLink class="nav-link" to="/directorio">Directorio</RouterLink></li>
           <li v-if="sesion.usuario" class="nav-item"><RouterLink class="nav-link" to="/panel">Panel</RouterLink></li>
+          <li v-if="sesion.usuario" class="nav-item"><RouterLink class="nav-link" to="/perfil">Perfil</RouterLink></li>
           <li v-if="sesion.usuario" class="nav-item"><RouterLink class="nav-link" to="/consultas">Consultas</RouterLink></li>
+          <li v-if="sesion.usuario" class="nav-item"><RouterLink class="nav-link" to="/creditos">Créditos</RouterLink></li>
           <li v-if="esPaciente" class="nav-item"><RouterLink class="nav-link" to="/wearables">Wearables</RouterLink></li>
           <li v-if="esPaciente || esProfesional" class="nav-item"><RouterLink class="nav-link" to="/alertas">Alertas</RouterLink></li>
           <li v-if="esProfesional" class="nav-item"><RouterLink class="nav-link" to="/disponibilidad">Disponibilidad</RouterLink></li>

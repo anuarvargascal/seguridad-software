@@ -25,6 +25,8 @@ async function buscar() {
   try {
     const datos = await api(`/directorio?q=${encodeURIComponent(termino.value.trim())}`);
     resultados.value = datos.resultados || [];
+    resultados.value = resultados.value.filter((prof) => prof.rol === "profesional");
+    console.log("Resultados de búsqueda:", resultados.value);
   } catch (e) {
     error.value = e.message;
   }

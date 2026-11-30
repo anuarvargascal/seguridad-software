@@ -1,20 +1,22 @@
 """Fábrica de la aplicación Flask."""
 import logging
-import traceback
 
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 from . import (
-    db, 
-    rutas_auth, 
-    rutas_generales, 
-    rutas_internas,
-    rutas_admin, 
-    rutas_wearables,  
+    db,
+    rutas_admin,
+    rutas_alertas,
+    rutas_auth,
     rutas_consultas,
+    rutas_creditos,
     rutas_directorio,
-    rutas_alertas,)
+    rutas_generales,
+    rutas_internas,
+    rutas_perfil,
+    rutas_wearables,
+)
 from .config import cargar_configuracion
 
 
@@ -26,12 +28,14 @@ def create_app() -> Flask:
 
     app.register_blueprint(rutas_generales.bp)
     app.register_blueprint(rutas_auth.bp)
-    app.register_blueprint(rutas_internas.bp)
+    app.register_blueprint(rutas_perfil.bp)
     app.register_blueprint(rutas_admin.bp)
     app.register_blueprint(rutas_directorio.bp)
     app.register_blueprint(rutas_wearables.bp)
     app.register_blueprint(rutas_consultas.bp)
     app.register_blueprint(rutas_alertas.bp)
+    app.register_blueprint(rutas_creditos.bp)
+    app.register_blueprint(rutas_internas.bp)
     app.teardown_appcontext(db.cerrar)
 
     @app.after_request
@@ -57,7 +61,7 @@ def create_app() -> Flask:
 
     @app.errorhandler(Exception)
     def error_inesperado(error):
-        app.logger.exception("Error no controlado")
-        return jsonify(error=str(error), tipo=type(error).__name__, traza=traceback.format_exc()), 500
+        app.logger.exception("Error no controlado: %s", error)
+        return jsonify(error="Error interno del servidor."), 500
 
     return app

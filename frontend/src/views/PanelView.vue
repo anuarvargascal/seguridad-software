@@ -3,67 +3,115 @@ import { onMounted, ref } from "vue";
 import { api } from "@/api";
 import { sesion } from "@/sesion";
 
-const cuenta = ref(null);
-const nombre = ref("");
-const mensaje = ref("");
-const resultado = ref(null);
+const cargando = ref(false);
 const error = ref("");
-let urlApiExterna = "";
-let caso = "";
-
-onMounted(async () => {
-  try {
-    cuenta.value = (await api(`/cuentas/${sesion.usuario.id}`)).cuenta;
-    nombre.value = cuenta.value.nombre;
-    const config = await api("/config");
-    urlApiExterna = config.api_externa;
-    caso = config.caso;
-  } catch (e) {
-    error.value = e.message;
-  }
+const resumen = ref({
+  saldo: null,
+  puntos: 0,
+  premium_hasta: null,
+  consultas_pendientes: 0,
+  alertas_activas: 0,
+  admin: null,
 });
 
-async function guardarPerfil() {
-  mensaje.value = "";
+function contarConsultasPendientes(lista) {
+  return (lista || []).filter((c) => ["reservada", "en_curso"].includes(c.estado)).length;
+}
+
+async function cargarPanel() {
+  cargando.value = true;
   error.value = "";
   try {
-    cuenta.value = (await api(`/cuentas/${sesion.usuario.id}`, { metodo: "PUT", cuerpo: { nombre: nombre.value } })).cuenta;
-    sesion.iniciar({ ...sesion.usuario, nombre: cuenta.value.nombre });
-    mensaje.value = "Perfil actualizado.";
+    await sesion.refrescar();
+
+    resumen.value.puntos = Number(sesion.perfil?.puntos || 0);
+    resumen.value.premium_hasta = sesion.perfil?.premium_hasta || null;
+
+    if (sesion.usuario?.rol !== "admin") {
+      const creditos = await api("/creditos");
+      resumen.value.saldo = creditos.saldo;
+    }
+
+    const consultas = await api("/consultas");
+    resumen.value.consultas_pendientes = contarConsultasPendientes(consultas.consultas);
+
+    if (["paciente", "profesional"].includes(sesion.usuario?.rol || "")) {
+      const alertas = await api("/alertas");
+      resumen.value.alertas_activas = (alertas.alertas || []).filter((a) => Number(a.activa) === 1).length;
+    }
+
+    if (sesion.usuario?.rol === "admin") {
+      const admin = await api("/admin/resumen");
+      resumen.value.admin = admin.resumen || null;
+    }
   } catch (e) {
     error.value = e.message;
+  } finally {
+    cargando.value = false;
   }
 }
 
-async function probarApiExterna() {
-  error.value = "";
-  resultado.value = null;
-  try {
-    const ruta = caso === "marketplace"
-      ? `/ejemplo/api-externa?url=${encodeURIComponent(urlApiExterna + "/models")}`
-      : "/ejemplo/api-externa";
-    resultado.value = await api(ruta);
-  } catch (e) {
-    error.value = e.message;
-  }
-}
+onMounted(cargarPanel);
 </script>
 
 <template>
-  <div class="col-lg-8">
-    <h1 class="h3">Panel</h1>
-    <p v-if="cuenta">Bienvenido, <span v-html="cuenta.nombre"></span>. Rol: <strong>{{ cuenta.rol }}</strong>.</p>
+  <section>
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+      <h1 class="h4 mb-0">Panel</h1>
+      <button class="btn btn-outline-dark btn-sm" @click="cargarPanel">Actualizar</button>
+    </div>
 
-    <h2 class="h5 mt-4">Mi perfil</h2>
-    <form class="d-flex gap-2 mb-3" @submit.prevent="guardarPerfil">
-      <input v-model="nombre" class="form-control" />
-      <button class="btn btn-dark">Guardar</button>
-    </form>
-    <div v-if="mensaje" class="alert alert-success py-2">{{ mensaje }}</div>
+    <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
+    <div v-if="cargando" class="text-secondary">Cargando resumen...</div>
 
-    <h2 class="h5 mt-4">API externa</h2>
-    <button class="btn btn-outline-dark btn-sm" @click="probarApiExterna">Probar la API externa (simulada)</button>
-    <div v-if="error" class="alert alert-danger py-2 mt-3" v-html="error"></div>
-    <pre v-if="resultado" class="bg-light border rounded p-3 mt-3 small">{{ JSON.stringify(resultado, null, 2) }}</pre>
-  </div>
+    <div v-else class="row g-3">
+      <div class="col-12">
+        <div class="card shadow-sm">
+          <div class="card-body">
+            <h2 class="h6">Sesión actual</h2>
+            <p class="mb-1"><strong>Nombre:</strong> {{ sesion.usuario?.nombre }}</p>
+            <p class="mb-1"><strong>Correo:</strong> {{ sesion.usuario?.email }}</p>
+            <p class="mb-0"><strong>Rol:</strong> {{ sesion.usuario?.rol }} · <strong>Estado:</strong> {{ sesion.usuario?.estado }}</p>
+          </div>
+        </div>
+      </div>
+
+      <template v-if="sesion.usuario?.rol === 'admin'">
+        <div class="col-md-4">
+          <div class="card shadow-sm"><div class="card-body"><h3 class="h6">Pendientes</h3><p class="display-6 mb-0">{{ resumen.admin?.pendientes || 0 }}</p></div></div>
+        </div>
+        <div class="col-md-4">
+          <div class="card shadow-sm"><div class="card-body"><h3 class="h6">Aprobadas</h3><p class="display-6 mb-0">{{ resumen.admin?.aprobadas || 0 }}</p></div></div>
+        </div>
+        <div class="col-md-4">
+          <div class="card shadow-sm"><div class="card-body"><h3 class="h6">Rechazadas</h3><p class="display-6 mb-0">{{ resumen.admin?.rechazadas || 0 }}</p></div></div>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="col-md-4">
+          <div class="card shadow-sm"><div class="card-body"><h3 class="h6">Saldo</h3><p class="display-6 mb-0">{{ resumen.saldo || '0.00' }}</p></div></div>
+        </div>
+        <div class="col-md-4">
+          <div class="card shadow-sm"><div class="card-body"><h3 class="h6">Puntos</h3><p class="display-6 mb-0">{{ resumen.puntos }}</p></div></div>
+        </div>
+        <div class="col-md-4">
+          <div class="card shadow-sm"><div class="card-body"><h3 class="h6">Premium</h3><p class="mb-0">{{ resumen.premium_hasta || 'Sin premium activo' }}</p></div></div>
+        </div>
+      </template>
+
+      <div class="col-md-6">
+        <div class="card shadow-sm"><div class="card-body"><h3 class="h6">Próximas consultas</h3><p class="display-6 mb-0">{{ resumen.consultas_pendientes }}</p></div></div>
+      </div>
+      <div class="col-md-6" v-if="sesion.usuario?.rol !== 'admin'">
+        <div class="card shadow-sm"><div class="card-body"><h3 class="h6">Alertas activas</h3><p class="display-6 mb-0">{{ resumen.alertas_activas }}</p></div></div>
+      </div>
+
+      <div class="col-12" v-if="sesion.usuario?.rol === 'profesional' && sesion.usuario?.estado === 'pendiente'">
+        <div class="alert alert-warning mb-0">
+          Su solicitud profesional está pendiente de revisión por administración.
+        </div>
+      </div>
+    </div>
+  </section>
 </template>

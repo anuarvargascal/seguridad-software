@@ -1,12 +1,14 @@
 """Directorio público de profesionales activos."""
 from flask import Blueprint, jsonify, request
 
+from .seguridad import login_requerido
 from .db import consultar
 
 bp = Blueprint("directorio", __name__, url_prefix="/api")
 
 
 @bp.get("/directorio")
+@login_requerido
 def directorio():
     termino = f"%{request.args.get('q', '').strip()}%"
     filas = consultar(
@@ -32,6 +34,7 @@ def directorio():
 
 
 @bp.get("/profesionales/<int:id_profesional>/disponibilidad")
+@login_requerido
 def disponibilidad_profesional(id_profesional: int):
     filas = consultar(
         """
