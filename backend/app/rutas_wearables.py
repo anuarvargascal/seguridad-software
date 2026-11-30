@@ -8,6 +8,7 @@ from flask import Blueprint, abort, current_app, jsonify, request
 
 from . import api_externa
 from .db import consultar, consultar_uno, ejecutar, transaccion
+from .limitador import limitar
 from .seguridad import login_requerido, rol_requerido, usuario_actual
 from .utiles import TIPOS_METRICA, entero
 
@@ -98,6 +99,7 @@ def desvincular_dispositivo(id_dispositivo: int):
 
 
 @bp.post("/dispositivos/<int:id_dispositivo>/importar")
+@limitar("importacion")
 @login_requerido
 @rol_requerido("paciente")
 def importar_metricas(id_dispositivo: int):

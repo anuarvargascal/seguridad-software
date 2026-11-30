@@ -11,6 +11,7 @@ from . import correo
 from .db import consultar_uno, ejecutar, transaccion
 from .imagenes import guardar_tarjeta
 from .seguridad import hash_password, login_requerido, usuario_actual, verificar_password
+from .limitador import limitar
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
@@ -42,6 +43,7 @@ def _codigo_unico() -> str:
 
 
 @bp.post("/registro")
+@limitar("registro")
 def registro():
     datos = _datos()
     nombre = str(datos.get("nombre", "")).strip()
@@ -136,6 +138,7 @@ def registro():
 
 
 @bp.post("/ingresar")
+@limitar("login")
 def ingresar():
     datos = _datos()
     email = str(datos.get("email", "")).strip().lower()

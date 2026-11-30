@@ -58,6 +58,9 @@ services:
     environment:
       DB_HOST: db
       SMTP_HOST: mailpit
+      RATELIMIT_ACTIVO: ${RATELIMIT_ACTIVO:-1}
+      RATELIMIT_STORAGE_URI: ${RATELIMIT_STORAGE_URI:-memory://}
+      RATELIMIT_TRUST_PROXY: ${RATELIMIT_TRUST_PROXY:-1}
     depends_on:
       db:
         condition: service_healthy

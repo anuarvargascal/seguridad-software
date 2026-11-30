@@ -30,6 +30,9 @@ def parametros_db() -> dict:
 def _lista_origenes(texto: str) -> list[str]:
     return [origen.strip() for origen in texto.split(",") if origen.strip()]
 
+def _booleano(texto: str) -> bool:
+    return str(texto).strip().lower() in ("1", "true", "si", "sí", "yes", "on")
+
 
 def cargar_configuracion() -> dict:
     caso = cargar_caso()
@@ -60,4 +63,18 @@ def cargar_configuracion() -> dict:
         "MAX_CONTENT_LENGTH": int(os.environ.get("IMAGEN_MAX_BYTES", str(2 * 1024 * 1024))),
         "TARJETAS_DIR": os.environ.get("TARJETAS_DIR", "/var/lib/healthsync/tarjetas"),
         "CORS_ORIGINS": _lista_origenes(os.environ.get("CORS_ORIGINS", "")),
+
+        "RATELIMIT_ACTIVO": _booleano(os.environ.get("RATELIMIT_ACTIVO", "1")),
+        "RATELIMIT_STORAGE_URI": os.environ.get("RATELIMIT_STORAGE_URI", "memory://").strip(),
+        "RATELIMIT_TRUST_PROXY": _booleano(os.environ.get("RATELIMIT_TRUST_PROXY", "0")),
+        "RATELIMIT_LOGIN_INTENTOS": int(os.environ.get("RATELIMIT_LOGIN_INTENTOS", "10")),
+        "RATELIMIT_LOGIN_VENTANA": int(os.environ.get("RATELIMIT_LOGIN_VENTANA", "300")),
+        "RATELIMIT_REGISTRO_INTENTOS": int(os.environ.get("RATELIMIT_REGISTRO_INTENTOS", "5")),
+        "RATELIMIT_REGISTRO_VENTANA": int(os.environ.get("RATELIMIT_REGISTRO_VENTANA", "3600")),
+        "RATELIMIT_IMPORTACION_PETICIONES": int(os.environ.get("RATELIMIT_IMPORTACION_PETICIONES", "10")),
+        "RATELIMIT_IMPORTACION_VENTANA": int(os.environ.get("RATELIMIT_IMPORTACION_VENTANA", "3600")),
+        "RATELIMIT_ESCRITURA_PETICIONES": int(os.environ.get("RATELIMIT_ESCRITURA_PETICIONES", "60")),
+        "RATELIMIT_ESCRITURA_VENTANA": int(os.environ.get("RATELIMIT_ESCRITURA_VENTANA", "60")),
+        "RATELIMIT_LECTURA_PETICIONES": int(os.environ.get("RATELIMIT_LECTURA_PETICIONES", "240")),
+        "RATELIMIT_LECTURA_VENTANA": int(os.environ.get("RATELIMIT_LECTURA_VENTANA", "60")),
     }
