@@ -248,13 +248,21 @@ def metricas_consulta(id_consulta: int):
 
     metricas = consultar(
         """
-        SELECT id, tipo, valor, unidad, medida_en
-        FROM metricas
-        WHERE cuenta_id = %s
-        ORDER BY medida_en DESC
+        SELECT m.id, m.tipo, m.valor, m.unidad, m.medida_en
+        FROM metricas m
+        JOIN disponibilidad d ON d.id = %s
+        WHERE m.cuenta_id = %s
+          AND m.medida_en >= d.inicio - INTERVAL %s DAY
+          AND m.medida_en <= GREATEST(d.fin, COALESCE(%s, d.fin))
+        ORDER BY m.medida_en DESC
         LIMIT 200
         """,
-        (consulta["paciente_id"],),
+        (
+            consulta["disponibilidad_id"],
+            consulta["paciente_id"],
+            current_app.config["IMPORTACION_DIAS_MAX"],
+            consulta["finalizada_en"],
+        ),
     )
     return jsonify(metricas=metricas)
 
@@ -267,10 +275,12 @@ def iniciar_consulta(id_consulta: int):
     consulta = _consulta_visible(id_consulta, usuario)
     if consulta["profesional_id"] != usuario["id"]:
         abort(403)
-    ejecutar(
+    filas = ejecutar(
         "UPDATE consultas SET estado = 'en_curso', iniciada_en = NOW() WHERE id = %s AND estado = 'reservada'",
         (id_consulta,),
     )
+    if filas == 0:
+        abort(409, description="Solo se puede iniciar una consulta reservada.")
     return jsonify(mensaje="Consulta iniciada.")
 
 
@@ -286,10 +296,12 @@ def actualizar_atencion(id_consulta: int):
     datos = request.get_json(silent=True) or {}
     diagnostico = str(datos.get("diagnostico_resumen", "")).strip()
     notas = str(datos.get("notas_clinicas", "")).strip()
-    ejecutar(
-        "UPDATE consultas SET diagnostico_resumen = %s, notas_clinicas = %s WHERE id = %s",
+    filas = ejecutar(
+        "UPDATE consultas SET diagnostico_resumen = %s, notas_clinicas = %s WHERE id = %s AND estado = 'en_curso'",
         (diagnostico or None, notas or None, id_consulta),
     )
+    if filas == 0 and consulta["estado"] != "en_curso":
+        abort(409, description="Solo se puede registrar la atención de una consulta en curso.")
     return jsonify(mensaje="Atención actualizada.")
 
 
@@ -303,10 +315,12 @@ def finalizar_consulta(id_consulta: int):
         abort(403)
 
     with transaccion():
-        ejecutar(
-            "UPDATE consultas SET estado = 'finalizada', finalizada_en = NOW() WHERE id = %s",
+        filas = ejecutar(
+            "UPDATE consultas SET estado = 'finalizada', finalizada_en = NOW() WHERE id = %s AND estado = 'en_curso'",
             (id_consulta,),
         )
+        if filas == 0:
+            abort(409, description="Solo se puede finalizar una consulta en curso.")
         ejecutar(
             "UPDATE disponibilidad SET estado = 'atendido' WHERE id = %s",
             (consulta["disponibilidad_id"],),

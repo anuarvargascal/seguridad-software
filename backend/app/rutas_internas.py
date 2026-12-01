@@ -93,7 +93,7 @@ def evaluar_alertas():
                pr.email AS profesional_email, pr.nombre AS profesional_nombre
         FROM alertas a
         JOIN cuentas cp ON cp.id = a.paciente_id
-        LEFT JOIN cuentas pr ON pr.id = a.profesional_id
+        LEFT JOIN cuentas pr ON pr.id = a.profesional_id AND pr.rol = 'profesional' AND pr.estado = 'activo'
         WHERE a.activa = 1
         """
     )

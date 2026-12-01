@@ -36,20 +36,10 @@ export async function api(ruta, { metodo = "GET", cuerpo, headers = {} } = {}) {
 
   const url = `/api${ruta}`;
 
-  console.log("[API] Solicitud:", {
-    url,
-    metodo,
-    tipoCuerpo: cuerpo instanceof FormData ? "FormData" : "JSON",
-  });
 
   try {
     const respuesta = await fetch(url, opciones);
 
-    console.log("[API] Respuesta:", {
-      status: respuesta.status,
-      ok: respuesta.ok,
-      contentType: respuesta.headers.get("content-type"),
-    });
 
     const tipo = respuesta.headers.get("content-type") || "";
     const datos = tipo.includes("application/json")
@@ -57,7 +47,6 @@ export async function api(ruta, { metodo = "GET", cuerpo, headers = {} } = {}) {
       : null;
 
     if (!respuesta.ok) {
-      console.error("[API] Error:", datos);
       throw new ErrorApi(
         extraerMensajeError(datos, respuesta.status),
         respuesta.status,
@@ -67,7 +56,6 @@ export async function api(ruta, { metodo = "GET", cuerpo, headers = {} } = {}) {
 
     return datos !== null ? datos : respuesta;
   } catch (error) {
-    console.error("[API] Excepción:", error);
     throw error;
   }
 }

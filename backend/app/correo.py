@@ -1,35 +1,70 @@
-"""Envío de correo. En la plantilla todo correo llega a Mailpit."""
-import logging
-import smtplib
-from email.message import EmailMessage
+"""Acceso a la base de datos reutilizando una conexión por request."""
+from contextlib import contextmanager
 
-from flask import current_app
-
-from .db import ejecutar
-
-log = logging.getLogger(__name__)
+import mysql.connector
+from flask import current_app, g
 
 
-def enviar(destinatario: str, asunto: str, cuerpo: str) -> bool:
-    mensaje = EmailMessage()
-    mensaje["From"] = current_app.config["MAIL_FROM"]
-    mensaje["To"] = destinatario
-    mensaje["Subject"] = asunto
-    mensaje.set_content(cuerpo)
+def conexion():
+    if "db" not in g:
+        g.db = mysql.connector.connect(**current_app.config["DB"], autocommit=False)
+    return g.db
+
+
+def cerrar(_excepcion=None):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def consultar(sql: str, parametros: tuple = ()) -> list[dict]:
+    cursor = conexion().cursor(dictionary=True)
     try:
-        with smtplib.SMTP(current_app.config["SMTP_HOST"], current_app.config["SMTP_PORT"], timeout=5) as smtp:
-            smtp.send_message(mensaje)
-        return True
-    except (OSError, smtplib.SMTPException):
-        log.exception("No se pudo enviar el correo '%s'", asunto)
-        return False
+        cursor.execute(sql, parametros)
+        return cursor.fetchall()
+    finally:
+        cursor.close()
 
 
-def enviar_una_vez(tipo: str, referencia: str, destinatario: str, asunto: str, cuerpo: str) -> bool:
-    filas = ejecutar(
-        "INSERT IGNORE INTO notificaciones (tipo, referencia, destinatario) VALUES (%s, %s, %s)",
-        (tipo, referencia, destinatario.lower().strip()),
-    )
-    if filas == 0:
-        return False
-    return enviar(destinatario, asunto, cuerpo)
+def consultar_uno(sql: str, parametros: tuple = ()) -> dict | None:
+    cursor = conexion().cursor(dictionary=True)
+    try:
+        cursor.execute(sql, parametros)
+        return cursor.fetchone()
+    finally:
+        cursor.close()
+
+
+def ejecutar(sql: str, parametros: tuple = (), devolver_id: bool = False) -> int:
+    cursor = conexion().cursor()
+    try:
+        cursor.execute(sql, parametros)
+        resultado = cursor.lastrowid if devolver_id else cursor.rowcount
+        # Fuera de un bloque transaccion() la escritura se confirma de inmediato.
+        # Dentro de transaccion() el commit lo hace el propio bloque.
+        if not g.get("en_transaccion"):
+            conexion().commit()
+        return resultado
+    finally:
+        cursor.close()
+
+
+def confirmar():
+    conexion().commit()
+
+
+def deshacer():
+    conexion().rollback()
+
+
+@contextmanager
+def transaccion():
+    g.en_transaccion = True
+    try:
+        yield conexion()
+        conexion().commit()
+    except Exception:
+        conexion().rollback()
+        raise
+    finally:
+        g.en_transaccion = False

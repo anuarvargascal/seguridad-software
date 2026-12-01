@@ -1,7 +1,7 @@
 """Registro, inicio y cierre de sesión."""
 from __future__ import annotations
 
-import random
+import secrets
 import string
 from datetime import date
 
@@ -30,7 +30,7 @@ def _fecha(valor: str | None) -> date | None:
 
 
 def _codigo_referido() -> str:
-    return "HS-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+    return "HS-" + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
 
 
 def _codigo_unico() -> str:
@@ -65,14 +65,26 @@ def registro():
     if not rol_info or not rol_info.get("registro_publico"):
         abort(400, description="Rol inválido para registro público.")
 
+    estado = "pendiente" if rol_info.get("requiere_aprobacion") else "activo"
+    texto = (
+        "Si los datos son válidos, la cuenta quedará pendiente de aprobación. Revise su correo."
+        if estado == "pendiente"
+        else "Si los datos son válidos, la cuenta quedará creada. Revise su correo."
+    )
+
     if consultar_uno("SELECT id FROM cuentas WHERE email = %s", (email,)):
-        return jsonify(error="El correo ya está registrado."), 409
+        correo.enviar(
+            email,
+            "Intento de registro",
+            "Se intentó crear una cuenta con este correo, que ya está registrado. "
+            "Si fue usted, inicie sesión o recupere su contraseña; si no, ignore este mensaje.",
+        )
+        return jsonify(mensaje=texto, estado=estado), 201
 
     datos_tarjeta = None
     if rol == "profesional":
         datos_tarjeta = guardar_tarjeta(request.files.get("tarjeta"))
 
-    estado = "pendiente" if rol_info.get("requiere_aprobacion") else "activo"
     referido_por_id = None
 
     if codigo_referido:
@@ -128,12 +140,12 @@ def registro():
             )
             ejecutar("UPDATE perfiles SET puntos = puntos + %s WHERE cuenta_id = %s", (puntos, referido_por_id))
 
-    texto = (
+    aviso = (
         "Su cuenta fue creada y quedó pendiente de aprobación."
         if estado == "pendiente"
         else "Su cuenta fue creada y ya puede iniciar sesión."
     )
-    correo.enviar(email, "Registro recibido", f"Hola {nombre}. {texto}")
+    correo.enviar(email, "Registro recibido", f"Hola {nombre}. {aviso}")
     return jsonify(mensaje=texto, estado=estado), 201
 
 
@@ -144,14 +156,17 @@ def ingresar():
     email = str(datos.get("email", "")).strip().lower()
     password = str(datos.get("password", ""))
 
-    cuenta = consultar_uno("SELECT id, nombre, email, rol, estado, password_hash FROM cuentas WHERE email = %s", (email,))
-    if not cuenta or not verificar_password(cuenta["password_hash"], password):
-        return jsonify(error="Correo o contraseña incorrectos."), 401
-    if cuenta["estado"] != "activo":
-        return jsonify(error=f"La cuenta está en estado '{cuenta['estado']}'."), 403
+    cuenta = consultar_uno(
+        "SELECT id, nombre, email, rol, estado, password_hash, sesion_version FROM cuentas WHERE email = %s",
+        (email,),
+    )
+    if not cuenta or not verificar_password(cuenta["password_hash"], password) or cuenta["estado"] != "activo":
+        return jsonify(error="Correo o contraseña incorrectos, o la cuenta no está habilitada."), 401
 
+    session.clear()
     session.permanent = True
     session["id_cuenta"] = cuenta["id"]
+    session["sv"] = cuenta["sesion_version"]
     return jsonify(
         usuario={
             "id": cuenta["id"],
@@ -165,6 +180,9 @@ def ingresar():
 
 @bp.post("/salir")
 def salir():
+    usuario = usuario_actual()
+    if usuario:
+        ejecutar("UPDATE cuentas SET sesion_version = sesion_version + 1 WHERE id = %s", (usuario["id"],))
     session.clear()
     return jsonify(mensaje="Sesión cerrada.")
 

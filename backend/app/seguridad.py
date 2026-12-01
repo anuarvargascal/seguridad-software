@@ -27,13 +27,13 @@ def usuario_actual() -> dict | None:
     id_cuenta = session.get("id_cuenta")
     if not id_cuenta:
         return None
-    cuenta = consultar_uno("SELECT id, nombre, email, rol, estado FROM cuentas WHERE id = %s", (id_cuenta,))
-    if not cuenta:
+    cuenta = consultar_uno(
+        "SELECT id, nombre, email, rol, estado, sesion_version FROM cuentas WHERE id = %s", (id_cuenta,)
+    )
+    if not cuenta or cuenta["estado"] != "activo" or session.get("sv") != cuenta["sesion_version"]:
         session.clear()
         return None
-    if cuenta["estado"] != "activo":
-        session.clear()
-        return None
+    cuenta.pop("sesion_version", None)
     return cuenta
 
 

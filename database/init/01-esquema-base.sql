@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS cuentas (
     -- Los roles válidos dependen del caso: ver casos/<caso>/caso.json
     rol            VARCHAR(30)   NOT NULL,
     estado         ENUM('pendiente', 'activo', 'rechazado', 'suspendido') NOT NULL DEFAULT 'pendiente',
+    -- Se incrementa al cerrar sesión para invalidar cookies emitidas antes (H7).
+    sesion_version INT UNSIGNED  NOT NULL DEFAULT 0,
     creado_en      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     actualizado_en TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT uq_cuentas_email UNIQUE (email),

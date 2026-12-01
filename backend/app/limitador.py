@@ -123,15 +123,19 @@ def _consumir(clave: str, limite: int, ventana: int) -> tuple[bool, int, int]:
 def _evaluar(nombre: str) -> tuple[bool, int, int, int]:
     """Aplica la regla y devuelve (permitido, límite, restante, reinicio)."""
     limite, ventana, por_email = REGLAS[nombre]
-    claves = [f"{nombre}:ip:{clave_ip()}"]
+    #En reglas por correo, la IP tiene un umbral mayor para que usuarios
+    # legítimos detrás de la misma IP (NAT) no se bloqueen entre sí; la cuenta
+    # conserva el límite estricto contra el rociado de contraseñas.
+    limite_ip = limite * max(1, int(current_app.config.get("RATELIMIT_IP_MULTIPLICADOR", 5))) if por_email else limite
+    claves = [(f"{nombre}:ip:{clave_ip()}", limite_ip)]
     if por_email:
-        claves.append(f"{nombre}:email:{clave_email()}")
+        claves.append((f"{nombre}:email:{clave_email()}", limite))
 
     permitido = True
     restante_minimo = limite
     reinicio_maximo = ventana
-    for clave in claves:
-        pasa, restante, reinicio = _consumir(clave, limite, ventana)
+    for clave, tope in claves:
+        pasa, restante, reinicio = _consumir(clave, tope, ventana)
         permitido = permitido and pasa
         restante_minimo = min(restante_minimo, restante)
         reinicio_maximo = max(reinicio_maximo, reinicio)

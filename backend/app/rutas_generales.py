@@ -1,8 +1,8 @@
-"""Rutas de soporte y ejemplos: salud, configuración, directorio, perfil y API externa."""
-from flask import Blueprint, abort, current_app, jsonify, request, session
+"""Rutas de soporte: salud, configuración y API externa del caso."""
+from flask import Blueprint, current_app, jsonify, request, session
 
 from . import api_externa
-from .db import confirmar, consultar, ejecutar,consultar_uno
+from .db import consultar_uno
 from .seguridad import login_requerido
 
 bp = Blueprint("general", __name__, url_prefix="/api")
@@ -20,58 +20,20 @@ def config_publica():
     return jsonify(
         caso=caso["clave"],
         nombre=caso["nombre"],
-        roles=caso["roles"],
-        api_externa=current_app.config["EXTERNAL_API_BASE_URL"],
+        roles={
+            rol: {"descripcion": info.get("descripcion", ""), "registro_publico": info.get("registro_publico", False)}
+            for rol, info in caso["roles"].items()
+        },
     )
-
-
-# ----------------------------------------------------------------- Directorio
-@bp.get("/directorio")
-def directorio():
-    """Busca cuentas activas por nombre. Ejemplo para el directorio o catálogo del caso."""
-    termino = request.args.get("q", "")
-    resultados = consultar(
-        "SELECT id, nombre, rol FROM cuentas "
-        f"WHERE estado = 'activo' AND nombre LIKE '%{termino}%' ORDER BY nombre"
-    )
-    return jsonify(resultados=resultados)
-
-
-# --------------------------------------------------------------------- Perfil
-@bp.get("/cuentas/<int:id_cuenta>")
-@login_requerido
-def ver_cuenta(id_cuenta):
-    cuenta = consultar("SELECT * FROM cuentas WHERE id = %s", (id_cuenta,), uno=True)
-    if not cuenta:
-        abort(404)
-    return jsonify(cuenta=cuenta)
-
-
-@bp.put("/cuentas/<int:id_cuenta>")
-@login_requerido
-def actualizar_cuenta(id_cuenta):
-    datos = request.get_json(silent=True) or {}
-    if not datos:
-        abort(400, description="No hay datos para actualizar.")
-    asignaciones = ", ".join(f"{campo} = %s" for campo in datos)
-    ejecutar(f"UPDATE cuentas SET {asignaciones} WHERE id = %s", (*datos.values(), id_cuenta))
-    confirmar()
-    if id_cuenta == session.get("id_cuenta") and "nombre" in datos:
-        session["nombre"] = datos["nombre"]
-    return jsonify(cuenta=consultar("SELECT * FROM cuentas WHERE id = %s", (id_cuenta,), uno=True))
 
 
 # ---------------------------------------------------------------- API externa
 @bp.get("/ejemplo/api-externa")
 @login_requerido
 def ejemplo_api_externa():
-    """Consulta la API externa del caso. Opcionalmente recibe la URL a consultar."""
+    """Consulta la API externa configurada para el caso. No acepta URL libre del cliente."""
     caso = current_app.config["CASO"]["clave"]
-    direccion = request.args.get("url")
     try:
-        if direccion:
-            respuesta = api_externa.get(direccion)
-            return jsonify(estado=respuesta.status_code, contenido=respuesta.text)
         if caso == "healthsync":
             respuesta = api_externa.get(
                 api_externa.url("dataPoints"),

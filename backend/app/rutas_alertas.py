@@ -21,6 +21,19 @@ def _validar_alerta(datos: dict):
     return metrica, operador, umbral
 
 
+def _profesional_valido(profesional_id):
+    """H12: el destinatario debe ser una cuenta profesional activa."""
+    if profesional_id is None:
+        return None
+    existe = consultar_uno(
+        "SELECT id FROM cuentas WHERE id = %s AND rol = 'profesional' AND estado = 'activo'",
+        (profesional_id,),
+    )
+    if not existe:
+        abort(400, description="profesional_id no corresponde a un profesional activo.")
+    return profesional_id
+
+
 @bp.get("/alertas")
 @login_requerido
 def listar_alertas():
@@ -49,7 +62,7 @@ def crear_alerta():
     datos = request.get_json(silent=True) or {}
     metrica, operador, umbral = _validar_alerta(datos)
     profesional_id = datos.get("profesional_id")
-    profesional_id = entero(profesional_id, "profesional_id") if profesional_id else None
+    profesional_id = _profesional_valido(entero(profesional_id, "profesional_id") if profesional_id else None)
 
     id_alerta = ejecutar(
         """
@@ -76,7 +89,7 @@ def actualizar_alerta(id_alerta: int):
     umbral = decimal(datos.get("umbral", alerta["umbral"]), "umbral")
     activa = 1 if bool(datos.get("activa", alerta["activa"])) else 0
     profesional_id = datos.get("profesional_id", alerta["profesional_id"])
-    profesional_id = entero(profesional_id, "profesional_id") if profesional_id else None
+    profesional_id = _profesional_valido(entero(profesional_id, "profesional_id") if profesional_id else None)
 
     if operador not in OPERADORES_ALERTA:
         abort(400, description="Operador inválido.")
@@ -113,6 +126,7 @@ def autorizar_profesional(id_alerta: int):
     profesional_id = entero(datos.get("profesional_id", 0), "profesional_id")
     if profesional_id <= 0:
         abort(400, description="profesional_id inválido.")
+    _profesional_valido(profesional_id)
 
     filas = ejecutar(
         """
