@@ -2,6 +2,9 @@
 import { onMounted, ref } from "vue";
 import { api } from "@/api";
 import { sesion } from "@/sesion";
+import { useRoute, useRouter } from "vue-router";
+
+const profesionales = ref([]);
 
 const alertas = ref([]);
 const eventos = ref([]);
@@ -12,6 +15,11 @@ const error = ref("");
 const operadores = [">", ">=", "<", "<="];
 const metricas = ["heart-rate", "step-count", "oxygen-saturation", "sleep-duration"];
 
+const route = useRoute();
+const router = useRouter();
+const termino = ref(String(route.query.q || ""));
+
+
 async function cargar() {
   error.value = "";
   try {
@@ -20,6 +28,24 @@ async function cargar() {
   } catch (e) {
     error.value = e.message;
   }
+}
+
+// Obtener profesionales para los select
+async function getProfesionales() {
+  error.value = "";
+  mensaje.value = "";
+  router.replace({ query: termino.value.trim() ? { q: termino.value.trim() } : {} });
+  try {
+    const datos = await api(`/directorio?q=${encodeURIComponent(termino.value.trim())}`);
+    profesionales.value = datos.resultados || [];
+  } catch (e) {
+    error.value = e.message;
+  }
+}
+
+function nombreProfesional(id) {
+  const profesional = profesionales.value.find(p => Number(p.id) === Number(id));
+  return profesional ? profesional.nombre : "-";
 }
 
 async function crear() {
@@ -82,7 +108,13 @@ async function revocar(id) {
   }
 }
 
-onMounted(cargar);
+// Inicializar pantalla
+onMounted(async () => {
+  await Promise.all([
+    cargar(),
+    getProfesionales()
+  ]);
+});
 </script>
 
 <template>
@@ -97,7 +129,13 @@ onMounted(cargar);
         <div class="col-md-3"><select class="form-select" v-model="form.metrica"><option v-for="m in metricas" :key="m" :value="m">{{ m }}</option></select></div>
         <div class="col-md-2"><select class="form-select" v-model="form.operador"><option v-for="o in operadores" :key="o" :value="o">{{ o }}</option></select></div>
         <div class="col-md-2"><input type="number" step="0.01" class="form-control" v-model.number="form.umbral" placeholder="Umbral" /></div>
-        <div class="col-md-3"><input class="form-control" v-model="form.profesional_id" placeholder="ID profesional (opcional)" /></div>
+        <div class="col-md-3"><select class="form-select" v-model="form.profesional_id">
+              <option value="">Sin profesional (opcional)</option>
+              <option v-for="profesional in profesionales" :key="profesional.id" :value="profesional.id">
+                {{ profesional.nombre }}
+              </option>
+            </select>
+        </div>
         <div class="col-md-2"><button class="btn btn-dark w-100">Crear</button></div>
       </form>
     </div></div>
@@ -110,7 +148,7 @@ onMounted(cargar);
           <td>{{ a.metrica }}</td>
           <td>{{ a.operador }} {{ a.umbral }}</td>
           <td>{{ a.activa ? 'Sí' : 'No' }}</td>
-          <td>{{ a.profesional_id || '-' }}</td>
+          <td><span>{{ nombreProfesional(a.profesional_id) }}</span></td>
           <td class="d-flex gap-1 flex-wrap" v-if="sesion.usuario?.rol==='paciente'">
             <button class="btn btn-outline-dark btn-sm" @click="editando = JSON.parse(JSON.stringify(a))">Editar</button>
             <button class="btn btn-outline-danger btn-sm" @click="eliminar(a.id)">Eliminar</button>

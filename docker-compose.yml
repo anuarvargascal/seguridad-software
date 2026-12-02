@@ -83,8 +83,10 @@ services:
     build: ./worker
     environment:
       BACKEND_URL: http://backend:8000
-      WORKER_TOKEN: ${WORKER_TOKEN}
       WORKER_INTERVAL_SECONDS: ${WORKER_INTERVAL_SECONDS:-60}
+      APPROVAL_INTERVAL_SECONDS: ${APPROVAL_INTERVAL_SECONDS:-60}
+      MONITOR_INTERVAL_SECONDS: ${MONITOR_INTERVAL_SECONDS:-1}
+      WORKER_TOKEN: ${WORKER_TOKEN}
     depends_on:
       backend:
         condition: service_healthy
