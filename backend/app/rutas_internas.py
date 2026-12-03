@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from flask import Blueprint, Response, abort, request
 
-from . import correo
+from . import auditoria, correo
 from .db import consultar, consultar_uno, ejecutar, transaccion
 from .seguridad import token_valido
 
@@ -32,6 +32,13 @@ def verificar_token():
 def pendientes():
     cuentas = consultar("SELECT id, nombre, email FROM cuentas WHERE estado = 'pendiente' ORDER BY id")
     lineas = [f"{c['id']}|{c['nombre']}|{c['email']}" for c in cuentas]
+    auditoria.registrar_evento(
+        accion="READ",
+        recurso_tipo="pendientes_aprobacion",
+        recurso_id="listado",
+        resultado="EXITOSO",
+        origen_evento="sistema",
+    )
     return Response("\n".join(lineas) + ("\n" if lineas else ""), mimetype="text/plain")
 
 
@@ -78,6 +85,16 @@ def ejecutar_aprobaciones():
             f"Hola {fila['nombre']}, su cuenta fue aprobada automáticamente.",
         )
 
+    if revisadas > 0 or aprobadas > 0:
+        auditoria.registrar_evento(
+            accion="ADMIN_BATCH_APPROVE",
+            recurso_tipo="solicitud_profesional",
+            recurso_id="lote",
+            resultado="EXITOSO",
+            valor_posterior={"revisadas": revisadas, "aprobadas": aprobadas},
+            origen_evento="sistema",
+        )
+    
     return Response(f"revisadas={revisadas} aprobadas={aprobadas}\n", mimetype="text/plain")
 
 

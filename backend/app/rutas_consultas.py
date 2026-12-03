@@ -5,6 +5,7 @@ from datetime import datetime
 
 from flask import Blueprint, abort, current_app, jsonify, request
 
+from . import auditoria
 from .db import consultar, consultar_uno, ejecutar, transaccion
 from .seguridad import login_requerido, rol_requerido, usuario_actual
 from .utiles import entero
@@ -195,6 +196,7 @@ def historial_consultas():
         filas = consultar("SELECT * FROM consultas WHERE profesional_id = %s ORDER BY creado_en DESC", (usuario["id"],))
     else:
         abort(403)
+    auditoria.registrar_lectura_clinica(recurso_tipo="consulta", recurso_id="listado", resultado="EXITOSO")
     return jsonify(consultas=filas)
 
 
@@ -202,7 +204,9 @@ def historial_consultas():
 @login_requerido
 def detalle_consulta(id_consulta: int):
     usuario = usuario_actual()
-    return jsonify(consulta=_consulta_visible(id_consulta, usuario))
+    consulta = _consulta_visible(id_consulta, usuario)
+    auditoria.registrar_lectura_clinica(recurso_tipo="consulta", recurso_id=id_consulta, resultado="EXITOSO")
+    return jsonify(consulta=consulta)
 
 
 @bp.post("/consultas/<int:id_consulta>/consentimiento")
@@ -213,6 +217,15 @@ def consentimiento_metricas(id_consulta: int):
     consulta = _consulta_visible(id_consulta, usuario)
     if consulta["paciente_id"] != usuario["id"]:
         abort(403)
+
+    anterior = {
+        "id": consulta["id"],
+        "paciente_id": consulta["paciente_id"],
+        "profesional_id": consulta["profesional_id"],
+        "consentimiento_metricas": consulta["consentimiento_metricas"],
+        "consentimiento_en": consulta["consentimiento_en"],
+        "estado": consulta["estado"],
+    }
 
     datos = request.get_json(silent=True) or {}
     valor_otorgado = datos.get("otorgado", False)
@@ -232,6 +245,18 @@ def consentimiento_metricas(id_consulta: int):
             "UPDATE consultas SET consentimiento_metricas = 0, consentimiento_en = NULL WHERE id = %s",
             (id_consulta,),
         )
+
+    consulta_actualizada = consultar_uno(
+        "SELECT id, paciente_id, profesional_id, consentimiento_metricas, consentimiento_en, estado FROM consultas WHERE id = %s",
+        (id_consulta,),
+    )
+    auditoria.registrar_cambio(
+        recurso_tipo="consentimiento",
+        recurso_id=id_consulta,
+        valor_anterior=anterior,
+        valor_posterior=consulta_actualizada,
+        resultado="EXITOSO",
+    )
     return jsonify(mensaje="Consentimiento actualizado.")
 
 
@@ -264,6 +289,7 @@ def metricas_consulta(id_consulta: int):
             consulta["finalizada_en"],
         ),
     )
+    auditoria.registrar_lectura_clinica(recurso_tipo="metricas_consulta", recurso_id=id_consulta, resultado="EXITOSO")
     return jsonify(metricas=metricas)
 
 

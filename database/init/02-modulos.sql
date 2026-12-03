@@ -1,5 +1,5 @@
 -- Módulos de HealthSync (fase 1)
--- MySQL 8.4, InnoDB, utf8mb4_0900_ai_ci
+-- MySQL 8.4, InnoDB, utf8mb4_general_ci
 
 CREATE TABLE IF NOT EXISTS perfiles (
     cuenta_id BIGINT UNSIGNED PRIMARY KEY,
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS perfiles (
     CONSTRAINT fk_perfiles_aprobado_por FOREIGN KEY (aprobado_por) REFERENCES cuentas(id) ON DELETE CASCADE,
     CONSTRAINT fk_perfiles_referido_por FOREIGN KEY (referido_por) REFERENCES cuentas(id) ON DELETE CASCADE,
     CONSTRAINT ck_perfiles_puntos CHECK (puntos >= 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS solicitudes_profesional (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS solicitudes_profesional (
     CONSTRAINT uq_solicitudes_cuenta UNIQUE (cuenta_id),
     CONSTRAINT fk_solicitudes_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
     CONSTRAINT fk_solicitudes_revisado_por FOREIGN KEY (revisado_por) REFERENCES cuentas(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS referidos (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS referidos (
     CONSTRAINT fk_referidos_referidor FOREIGN KEY (referidor_id) REFERENCES cuentas(id) ON DELETE CASCADE,
     CONSTRAINT fk_referidos_referido FOREIGN KEY (referido_id) REFERENCES cuentas(id) ON DELETE CASCADE,
     CONSTRAINT ck_referidos_puntos CHECK (puntos_otorgados > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS canjes_premium (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS canjes_premium (
     CONSTRAINT fk_canjes_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
     CONSTRAINT ck_canjes_puntos CHECK (puntos_usados > 0),
     CONSTRAINT ck_canjes_meses CHECK (meses > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS dispositivos (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS dispositivos (
     CONSTRAINT uq_dispositivos_identificador UNIQUE (cuenta_id, identificador),
     CONSTRAINT fk_dispositivos_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
     INDEX ix_dispositivos_cuenta_estado (cuenta_id, estado)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS metricas (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS metricas (
     CONSTRAINT fk_metricas_dispositivo FOREIGN KEY (dispositivo_id) REFERENCES dispositivos(id) ON DELETE CASCADE,
     INDEX ix_metricas_cuenta_tipo_fecha (cuenta_id, tipo, medida_en),
     INDEX ix_metricas_fecha (medida_en)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS saldos (
     cuenta_id BIGINT UNSIGNED PRIMARY KEY,
@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS saldos (
     actualizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_saldos_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
     CONSTRAINT ck_saldos_no_negativo CHECK (saldo_centavos >= 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS movimientos_credito (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS movimientos_credito (
     CONSTRAINT ck_movimientos_monto CHECK (monto_centavos > 0),
     CONSTRAINT ck_movimientos_saldo CHECK (saldo_resultante_centavos >= 0),
     INDEX ix_movimientos_cuenta_fecha (cuenta_id, creado_en)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS disponibilidad (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS disponibilidad (
     CONSTRAINT ck_disponibilidad_costo CHECK (costo_centavos >= 0),
     INDEX ix_disponibilidad_profesional_inicio (profesional_id, inicio),
     INDEX ix_disponibilidad_estado_inicio (estado, inicio)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS consultas (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -152,7 +152,7 @@ CREATE TABLE IF NOT EXISTS consultas (
     INDEX ix_consultas_paciente_fecha (paciente_id, creado_en),
     INDEX ix_consultas_profesional_fecha (profesional_id, creado_en),
     INDEX ix_consultas_estado (estado)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 ALTER TABLE disponibilidad
     ADD CONSTRAINT fk_disponibilidad_consulta
@@ -173,7 +173,7 @@ CREATE TABLE IF NOT EXISTS alertas (
     CONSTRAINT fk_alertas_profesional FOREIGN KEY (profesional_id) REFERENCES cuentas(id) ON DELETE CASCADE,
     INDEX ix_alertas_paciente_activa (paciente_id, activa),
     INDEX ix_alertas_profesional_autorizada (profesional_id, autorizacion_profesional)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS alertas_eventos (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -189,7 +189,7 @@ CREATE TABLE IF NOT EXISTS alertas_eventos (
     CONSTRAINT fk_eventos_alerta FOREIGN KEY (alerta_id) REFERENCES alertas(id) ON DELETE CASCADE,
     CONSTRAINT fk_eventos_metrica FOREIGN KEY (metrica_id) REFERENCES metricas(id) ON DELETE CASCADE,
     INDEX ix_eventos_creado (creado_en)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS notificaciones (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -199,4 +199,4 @@ CREATE TABLE IF NOT EXISTS notificaciones (
     creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_notificacion_unica UNIQUE (tipo, referencia, destinatario),
     INDEX ix_notificaciones_destinatario (destinatario)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

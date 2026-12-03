@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, current_app, jsonify, send_file
 
+from . import auditoria
 from .db import consultar, consultar_uno, ejecutar, transaccion
 from .seguridad import login_requerido, usuario_actual
 from .utiles import entero
@@ -23,6 +24,7 @@ def ver_perfil():
         (usuario["id"],),
     )
     saldo = consultar_uno("SELECT saldo_centavos FROM saldos WHERE cuenta_id = %s", (usuario["id"],))
+    auditoria.registrar_lectura_clinica(recurso_tipo="perfil", recurso_id=usuario["id"], resultado="EXITOSO")
     return jsonify(usuario=usuario, perfil=perfil, saldo_centavos=(saldo or {}).get("saldo_centavos", 0))
 
 
@@ -57,6 +59,7 @@ def ver_tarjeta_propia():
     )
     if not perfil or not perfil["tarjeta_ruta"]:
         abort(404, description="No hay tarjeta registrada.")
+    auditoria.registrar_descarga(recurso_tipo="tarjeta_profesional", recurso_id=usuario["id"], resultado="EXITOSO")
     return send_file(perfil["tarjeta_ruta"], mimetype=perfil["tarjeta_mime"] or "application/octet-stream")
 
 

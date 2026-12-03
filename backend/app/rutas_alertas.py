@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, jsonify, request
 
+from . import auditoria
 from .db import consultar, consultar_uno, ejecutar
 from .seguridad import login_requerido, rol_requerido, usuario_actual
 from .utiles import OPERADORES_ALERTA, TIPOS_METRICA, decimal, entero
@@ -40,6 +41,7 @@ def listar_alertas():
     usuario = usuario_actual()
     if usuario["rol"] == "paciente":
         filas = consultar("SELECT * FROM alertas WHERE paciente_id = %s ORDER BY actualizado_en DESC", (usuario["id"],))
+        auditoria.registrar_lectura_clinica(recurso_tipo="alertas", recurso_id=usuario["id"], resultado="EXITOSO")
         return jsonify(alertas=filas)
     if usuario["rol"] == "profesional":
         filas = consultar(
@@ -50,6 +52,7 @@ def listar_alertas():
             """,
             (usuario["id"],),
         )
+        auditoria.registrar_lectura_clinica(recurso_tipo="alertas", recurso_id=usuario["id"], resultado="EXITOSO")
         return jsonify(alertas=filas)
     abort(403)
 
@@ -72,6 +75,14 @@ def crear_alerta():
         (usuario["id"], metrica, operador, umbral, profesional_id),
         devolver_id=True,
     )
+    alerta_nueva = consultar_uno("SELECT * FROM alertas WHERE id = %s", (id_alerta,))
+    auditoria.registrar_cambio(
+        recurso_tipo="alerta",
+        recurso_id=id_alerta,
+        valor_anterior=None,
+        valor_posterior=alerta_nueva,
+        resultado="EXITOSO",
+    )
     return jsonify(mensaje="Alerta creada.", id=id_alerta), 201
 
 
@@ -83,6 +94,7 @@ def actualizar_alerta(id_alerta: int):
     alerta = consultar_uno("SELECT * FROM alertas WHERE id = %s", (id_alerta,))
     if not alerta or alerta["paciente_id"] != usuario["id"]:
         abort(404)
+    anterior = dict(alerta)
 
     datos = request.get_json(silent=True) or {}
     operador = str(datos.get("operador", alerta["operador"]))
@@ -103,6 +115,14 @@ def actualizar_alerta(id_alerta: int):
         """,
         (operador, umbral, activa, profesional_id, profesional_id, id_alerta),
     )
+    despues = consultar_uno("SELECT * FROM alertas WHERE id = %s", (id_alerta,))
+    auditoria.registrar_cambio(
+        recurso_tipo="alerta",
+        recurso_id=id_alerta,
+        valor_anterior=anterior,
+        valor_posterior=despues,
+        resultado="EXITOSO",
+    )
     return jsonify(mensaje="Alerta actualizada.")
 
 
@@ -111,9 +131,17 @@ def actualizar_alerta(id_alerta: int):
 @rol_requerido("paciente")
 def eliminar_alerta(id_alerta: int):
     usuario = usuario_actual()
+    anterior = consultar_uno("SELECT * FROM alertas WHERE id = %s AND paciente_id = %s", (id_alerta, usuario["id"]))
     filas = ejecutar("DELETE FROM alertas WHERE id = %s AND paciente_id = %s", (id_alerta, usuario["id"]))
     if filas == 0:
         abort(404)
+    auditoria.registrar_cambio(
+        recurso_tipo="alerta",
+        recurso_id=id_alerta,
+        valor_anterior=anterior,
+        valor_posterior=None,
+        resultado="EXITOSO",
+    )
     return jsonify(mensaje="Alerta eliminada.")
 
 
@@ -128,6 +156,7 @@ def autorizar_profesional(id_alerta: int):
         abort(400, description="profesional_id inválido.")
     _profesional_valido(profesional_id)
 
+    anterior = consultar_uno("SELECT * FROM alertas WHERE id = %s AND paciente_id = %s", (id_alerta, usuario["id"]))
     filas = ejecutar(
         """
         UPDATE alertas
@@ -138,6 +167,14 @@ def autorizar_profesional(id_alerta: int):
     )
     if filas == 0:
         abort(404)
+    despues = consultar_uno("SELECT * FROM alertas WHERE id = %s", (id_alerta,))
+    auditoria.registrar_cambio(
+        recurso_tipo="alerta",
+        recurso_id=id_alerta,
+        valor_anterior=anterior,
+        valor_posterior=despues,
+        resultado="EXITOSO",
+    )
     return jsonify(mensaje="Profesional autorizado.")
 
 
@@ -146,6 +183,7 @@ def autorizar_profesional(id_alerta: int):
 @rol_requerido("paciente")
 def revocar_profesional(id_alerta: int):
     usuario = usuario_actual()
+    anterior = consultar_uno("SELECT * FROM alertas WHERE id = %s AND paciente_id = %s", (id_alerta, usuario["id"]))
     filas = ejecutar(
         """
         UPDATE alertas
@@ -156,6 +194,14 @@ def revocar_profesional(id_alerta: int):
     )
     if filas == 0:
         abort(404)
+    despues = consultar_uno("SELECT * FROM alertas WHERE id = %s", (id_alerta,))
+    auditoria.registrar_cambio(
+        recurso_tipo="alerta",
+        recurso_id=id_alerta,
+        valor_anterior=anterior,
+        valor_posterior=despues,
+        resultado="EXITOSO",
+    )
     return jsonify(mensaje="Autorización revocada.")
 
 
@@ -174,6 +220,7 @@ def eventos_alertas():
             """,
             (usuario["id"],),
         )
+        auditoria.registrar_lectura_clinica(recurso_tipo="alertas_eventos", recurso_id=usuario["id"], resultado="EXITOSO")
         return jsonify(eventos=filas)
 
     if usuario["rol"] == "profesional":
@@ -187,6 +234,7 @@ def eventos_alertas():
             """,
             (usuario["id"],),
         )
+        auditoria.registrar_lectura_clinica(recurso_tipo="alertas_eventos", recurso_id=usuario["id"], resultado="EXITOSO")
         return jsonify(eventos=filas)
 
     abort(403)

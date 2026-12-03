@@ -6,7 +6,7 @@ from datetime import datetime
 
 from flask import Blueprint, abort, current_app, jsonify, request
 
-from . import api_externa
+from . import api_externa, auditoria
 from .db import consultar, consultar_uno, ejecutar, transaccion
 from .limitador import limitar
 from .seguridad import login_requerido, rol_requerido, usuario_actual
@@ -198,6 +198,7 @@ def listar_metricas():
             """,
             (usuario["id"], limite),
         )
+    auditoria.registrar_lectura_clinica(recurso_tipo="metricas_paciente", recurso_id=usuario["id"], resultado="EXITOSO")
     return jsonify(metricas=filas)
 
 
@@ -229,4 +230,5 @@ def resumen_metricas():
         """,
         (usuario["id"],),
     )
+    auditoria.registrar_lectura_clinica(recurso_tipo="metricas_resumen", recurso_id=usuario["id"], resultado="EXITOSO")
     return jsonify(ultima_lectura=ultima_por_tipo, promedio_7_dias=promedio_7_dias)

@@ -5,6 +5,7 @@ from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 from . import (
+    auditoria,
     db,
     limitador,
     rutas_admin,
@@ -38,6 +39,7 @@ def create_app() -> Flask:
     app.register_blueprint(rutas_creditos.bp)
     app.register_blueprint(rutas_internas.bp)
     app.teardown_appcontext(db.cerrar)
+    auditoria.iniciar(app)
     limitador.iniciar(app)
 
     @app.after_request
