@@ -1,6 +1,9 @@
 # Plantilla del proyecto - Seguridad en Software
 # Uso:  docker compose up --build
 # Borrar datos y empezar de cero:  docker compose down -v
+#
+# Los secretos se leen de .env y no tienen valor por defecto: si faltan, el
+# arranque falla. Genérelos con: python scripts/generar_secretos.py
 
 name: seguridad-software
 
@@ -8,10 +11,14 @@ services:
   db:
     image: mysql:8.4
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Defina MYSQL_ROOT_PASSWORD en .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-app}
+      # Usuario dedicado de la aplicación (sin DDL ni gestión de usuarios).
+      MYSQL_USER: ${MYSQL_USER:-app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Defina MYSQL_PASSWORD en .env}
     ports:
       - "3306:3306"
+
     volumes:
       - db-datos:/var/lib/mysql
       # Los .sql de esta carpeta se ejecutan SOLO al crear el volumen por primera vez.
@@ -37,7 +44,8 @@ services:
     restart: unless-stopped
 
   seed:
-    # Se ejecuta una vez: crea el administrador y las cuentas de prueba.
+    # Inicialización: crea el administrador. Con SEED_DEMO=1 agrega las cuentas
+    # de demostración. Si la base ya tiene cuentas, no hace nada ni pide claves.
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -45,6 +53,7 @@ services:
     env_file: .env
     environment:
       DB_HOST: db
+      SEED_DEMO: ${SEED_DEMO:-0}
     depends_on:
       db:
         condition: service_healthy
@@ -70,6 +79,16 @@ services:
         condition: service_started
       mock-api:
         condition: service_started
+    volumes:
+      # Volumen persistente para las tarjetas profesionales (UID 10001).
+      - tarjetas-datos:/var/lib/healthsync/tarjetas
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/salud', timeout=3)"]
       interval: 10s
@@ -86,21 +105,42 @@ services:
       WORKER_INTERVAL_SECONDS: ${WORKER_INTERVAL_SECONDS:-60}
       APPROVAL_INTERVAL_SECONDS: ${APPROVAL_INTERVAL_SECONDS:-60}
       MONITOR_INTERVAL_SECONDS: ${MONITOR_INTERVAL_SECONDS:-1}
-      WORKER_TOKEN: ${WORKER_TOKEN}
+      WORKER_TOKEN: ${WORKER_TOKEN:?Defina WORKER_TOKEN en .env}
     depends_on:
       backend:
         condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
   web:
-    # Sirve la SPA (Vue) y redirige /api al backend.
+    # Sirve la SPA (Vue) y redirige /api al backend. Escucha en 8080 sin root.
     build: ./frontend
     ports:
-      - "8080:80"
+      - "8080:8080"
     depends_on:
       backend:
         condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     restart: unless-stopped
 
 volumes:
   db-datos:
+  tarjetas-datos:

@@ -37,7 +37,7 @@ def listar_solicitudes():
         filas = consultar(
             """
             SELECT s.id, s.cuenta_id, s.estado, s.origen, s.motivo, s.creado_en, s.revisado_en,
-                   c.nombre, c.email
+                   s.documentacion_completa, s.verificada_por_robot_en, c.nombre, c.email
             FROM solicitudes_profesional s
             JOIN cuentas c ON c.id = s.cuenta_id
             ORDER BY s.creado_en DESC
@@ -47,7 +47,7 @@ def listar_solicitudes():
         filas = consultar(
             """
             SELECT s.id, s.cuenta_id, s.estado, s.origen, s.motivo, s.creado_en, s.revisado_en,
-                   c.nombre, c.email
+                   s.documentacion_completa, s.verificada_por_robot_en, c.nombre, c.email
             FROM solicitudes_profesional s
             JOIN cuentas c ON c.id = s.cuenta_id
             WHERE s.estado = %s

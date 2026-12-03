@@ -6,7 +6,7 @@ from datetime import datetime
 
 from flask import Blueprint, abort, current_app, jsonify, request
 
-from . import api_externa, auditoria
+from . import api_externa, auditoria, referidos
 from .db import consultar, consultar_uno, ejecutar, transaccion
 from .limitador import limitar
 from .seguridad import login_requerido, rol_requerido, usuario_actual
@@ -162,6 +162,8 @@ def importar_metricas(id_dispositivo: int):
                 else:
                     duplicadas += 1
 
+    if importadas > 0:
+        referidos.registrar_actividad(usuario["id"])
     return jsonify(importadas=importadas, duplicadas=duplicadas, por_tipo=dict(por_tipo))
 
 

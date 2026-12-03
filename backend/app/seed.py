@@ -11,16 +11,7 @@ import mysql.connector
 from PIL import Image, ImageDraw
 from werkzeug.security import generate_password_hash
 
-
-def parametros_db() -> dict:
-    return {
-        "host": os.environ.get("DB_HOST", "db"),
-        "port": int(os.environ.get("DB_PORT", "3306")),
-        "user": os.environ.get("DB_USER", "root"),
-        "password": os.environ.get("MYSQL_ROOT_PASSWORD", "root"),
-        "database": os.environ.get("MYSQL_DATABASE", "app"),
-        "connection_timeout": 5,
-    }
+from .config import parametros_db, validar_password
 
 
 def conectar(intentos: int = 30):
@@ -69,8 +60,9 @@ def upsert_perfil(cur, cuenta_id: int, fecha_nacimiento: str, codigo: str, punto
     cur.execute(
         """
         INSERT INTO perfiles (
-            cuenta_id, fecha_nacimiento, tarjeta_ruta, tarjeta_nombre_original, tarjeta_mime, codigo_referido, puntos
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+            cuenta_id, fecha_nacimiento, tarjeta_ruta, tarjeta_nombre_original, tarjeta_mime,
+            codigo_referido, puntos, correo_verificado_en
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
         ON DUPLICATE KEY UPDATE cuenta_id = VALUES(cuenta_id)
         """,
         (cuenta_id, fecha_nacimiento, ruta, nombre, mime, codigo, puntos),
@@ -148,22 +140,34 @@ def asegurar_alerta(cur, paciente_id: int, metrica: str, operador: str, umbral: 
 
 
 def main() -> int:
-    seed_password = os.environ.get("SEED_PASSWORD", "prueba123")
-    admin_password = os.environ.get("ADMIN_PASSWORD", "admin123")
-
-    referido_puntos = int(os.environ.get("REFERIDO_PUNTOS", "100"))
-    saldo_admin = int(os.environ.get("SALDO_INICIAL_ADMIN_CENTAVOS", "0"))
-    saldo_paciente = int(os.environ.get("SALDO_INICIAL_PACIENTE_CENTAVOS", "50000"))
-    saldo_profesional = int(os.environ.get("SALDO_INICIAL_PROFESIONAL_CENTAVOS", "20000"))
-    tarifa = int(os.environ.get("TARIFA_CONSULTA_CENTAVOS", "8000"))
-
-    tarjetas_dir = Path(os.environ.get("TARJETAS_DIR", "/var/lib/healthsync/tarjetas"))
-    ahora = datetime.utcnow()
-
     conn = conectar()
     cur = conn.cursor()
 
     try:
+        # Inicialización vs. demostración: si la base ya tiene cuentas, el seed
+        # no vuelve a pedir contraseñas ni recrea datos.
+        cur.execute("SELECT COUNT(*) FROM cuentas")
+        if int(cur.fetchone()[0]) > 0:
+            print("[seed] Base ya inicializada; no se recrean cuentas ni datos.", flush=True)
+            return 0
+
+        demo = str(os.environ.get("SEED_DEMO", "0")).strip().lower() in ("1", "true", "si", "sí", "yes", "on")
+
+        # Sin valores de respaldo: si faltan o son de ejemplo, el seed aborta.
+        admin_password = validar_password("ADMIN_PASSWORD", os.environ.get("ADMIN_PASSWORD", ""))
+        seed_password = (
+            validar_password("SEED_PASSWORD", os.environ.get("SEED_PASSWORD", "")) if demo else None
+        )
+
+        referido_puntos = int(os.environ.get("REFERIDO_PUNTOS", "100"))
+        saldo_admin = int(os.environ.get("SALDO_INICIAL_ADMIN_CENTAVOS", "0"))
+        saldo_paciente = int(os.environ.get("SALDO_INICIAL_PACIENTE_CENTAVOS", "50000"))
+        saldo_profesional = int(os.environ.get("SALDO_INICIAL_PROFESIONAL_CENTAVOS", "20000"))
+        tarifa = int(os.environ.get("TARIFA_CONSULTA_CENTAVOS", "8000"))
+
+        tarjetas_dir = Path(os.environ.get("TARJETAS_DIR", "/var/lib/healthsync/tarjetas"))
+        ahora = datetime.utcnow()
+
         cuentas = {
             os.environ.get("ADMIN_EMAIL", "admin@plantilla.test"): {
                 "nombre": "Administrador",
@@ -175,67 +179,71 @@ def main() -> int:
                 "saldo": saldo_admin,
                 "password": admin_password,
             },
-            "admin2@healthsync.test": {
-                "nombre": "Administrador Dos",
-                "rol": "admin",
-                "estado": "activo",
-                "fecha": "1985-01-15",
-                "codigo": "HS-ADMIN2",
-                "puntos": 0,
-                "saldo": saldo_admin,
-                "password": seed_password,
-            },
-            "paciente1@healthsync.test": {
-                "nombre": "Paciente Uno",
-                "rol": "paciente",
-                "estado": "activo",
-                "fecha": "1992-04-12",
-                "codigo": "HS-PAC001",
-                "puntos": 180,
-                "saldo": saldo_paciente,
-                "password": seed_password,
-            },
-            "paciente2@healthsync.test": {
-                "nombre": "Paciente Dos",
-                "rol": "paciente",
-                "estado": "activo",
-                "fecha": "1995-09-22",
-                "codigo": "HS-PAC002",
-                "puntos": 40,
-                "saldo": saldo_paciente,
-                "password": seed_password,
-            },
-            "profesional1@healthsync.test": {
-                "nombre": "Profesional Uno",
-                "rol": "profesional",
-                "estado": "activo",
-                "fecha": "1988-07-03",
-                "codigo": "HS-PRO001",
-                "puntos": 20,
-                "saldo": saldo_profesional,
-                "password": seed_password,
-            },
-            "profesional2@healthsync.test": {
-                "nombre": "Profesional Dos",
-                "rol": "profesional",
-                "estado": "activo",
-                "fecha": "1990-11-10",
-                "codigo": "HS-PRO002",
-                "puntos": 15,
-                "saldo": saldo_profesional,
-                "password": seed_password,
-            },
-            "profesional3@healthsync.test": {
-                "nombre": "Profesional Tres",
-                "rol": "profesional",
-                "estado": "pendiente",
-                "fecha": "1993-06-18",
-                "codigo": "HS-PRO003",
-                "puntos": 0,
-                "saldo": saldo_profesional,
-                "password": seed_password,
-            },
         }
+
+        if demo:
+            cuentas.update({
+                "admin2@healthsync.test": {
+                    "nombre": "Administrador Dos",
+                    "rol": "admin",
+                    "estado": "activo",
+                    "fecha": "1985-01-15",
+                    "codigo": "HS-ADMIN2",
+                    "puntos": 0,
+                    "saldo": saldo_admin,
+                    "password": seed_password,
+                },
+                "paciente1@healthsync.test": {
+                    "nombre": "Paciente Uno",
+                    "rol": "paciente",
+                    "estado": "activo",
+                    "fecha": "1992-04-12",
+                    "codigo": "HS-PAC001",
+                    "puntos": 180,
+                    "saldo": saldo_paciente,
+                    "password": seed_password,
+                },
+                "paciente2@healthsync.test": {
+                    "nombre": "Paciente Dos",
+                    "rol": "paciente",
+                    "estado": "activo",
+                    "fecha": "1995-09-22",
+                    "codigo": "HS-PAC002",
+                    "puntos": 40,
+                    "saldo": saldo_paciente,
+                    "password": seed_password,
+                },
+                "profesional1@healthsync.test": {
+                    "nombre": "Profesional Uno",
+                    "rol": "profesional",
+                    "estado": "activo",
+                    "fecha": "1988-07-03",
+                    "codigo": "HS-PRO001",
+                    "puntos": 20,
+                    "saldo": saldo_profesional,
+                    "password": seed_password,
+                },
+                "profesional2@healthsync.test": {
+                    "nombre": "Profesional Dos",
+                    "rol": "profesional",
+                    "estado": "activo",
+                    "fecha": "1990-11-10",
+                    "codigo": "HS-PRO002",
+                    "puntos": 15,
+                    "saldo": saldo_profesional,
+                    "password": seed_password,
+                },
+                "profesional3@healthsync.test": {
+                    "nombre": "Profesional Tres",
+                    "rol": "profesional",
+                    "estado": "pendiente",
+                    "fecha": "1993-06-18",
+                    "codigo": "HS-PRO003",
+                    "puntos": 0,
+                    "saldo": saldo_profesional,
+                    "password": seed_password,
+                },
+            })
 
         ids = {}
         for email, datos in cuentas.items():
@@ -269,11 +277,22 @@ def main() -> int:
                 else:
                     pass  # La solicitud existente conserva su estado real.
 
-        # Referido único
+        if not demo:
+            conn.commit()
+            print(
+                "[seed] Cuenta de administrador creada. SEED_DEMO=0: sin cuentas ni datos de demostración.",
+                flush=True,
+            )
+            return 0
+
+        # Referido único (dato de demostración: ya acreditado).
         id_ref = ids["paciente1@healthsync.test"]
         id_new = ids["paciente2@healthsync.test"]
         cur.execute(
-            "INSERT IGNORE INTO referidos (referidor_id, referido_id, puntos_otorgados) VALUES (%s, %s, %s)",
+            """
+            INSERT IGNORE INTO referidos (referidor_id, referido_id, puntos_otorgados, estado, acreditado_en)
+            VALUES (%s, %s, %s, 'acreditado', NOW())
+            """,
             (id_ref, id_new, referido_puntos),
         )
         cur.execute("UPDATE perfiles SET referido_por = %s WHERE cuenta_id = %s", (id_ref, id_new))

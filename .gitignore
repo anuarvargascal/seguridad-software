@@ -6,6 +6,12 @@ __pycache__/
 .venv/
 venv/
 worker/robot
+worker/robot.dSYM/
+
+# Secretos locales (nunca versionar)
+.env
+.env.*
+!.env.example
 
 # Entregas generadas
 entregas/

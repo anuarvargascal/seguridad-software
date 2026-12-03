@@ -6,4 +6,11 @@ WORKDIR /src
 COPY Makefile ./
 COPY src ./src
 RUN make
+
+#El robot corre sin privilegios y escribe su log en /tmp (tmpfs).
+RUN groupadd --gid 10002 robot \
+    && useradd --uid 10002 --gid 10002 --no-create-home --shell /usr/sbin/nologin robot \
+    && chown -R 10002:10002 /src
+
+USER 10002:10002
 CMD ["/src/robot"]

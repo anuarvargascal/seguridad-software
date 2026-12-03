@@ -77,7 +77,14 @@ int main() {
     std::signal(SIGINT, manejar_senal);
 
     const std::string backend = std::getenv("BACKEND_URL") ? std::getenv("BACKEND_URL") : "http://backend:8000";
-    const std::string token = std::getenv("WORKER_TOKEN") ? std::getenv("WORKER_TOKEN") : "worker-token";
+    const char* token_env = std::getenv("WORKER_TOKEN");
+    const std::string token = token_env ? token_env : "";
+    if (token.size() < 32) {
+        std::cerr << "[robot] WORKER_TOKEN es obligatorio y debe tener al menos 32 caracteres. "
+                     "Genérelo con: python scripts/generar_secretos.py"
+                  << std::endl;
+        return 1;
+    }
 
     const int respaldo = leer_entero_env("WORKER_INTERVAL_SECONDS", 60);
     const int approval_interval = leer_entero_env("APPROVAL_INTERVAL_SECONDS", respaldo);
@@ -100,7 +107,7 @@ int main() {
             std::string respuesta;
             long codigo = post_json(backend + "/api/internal/aprobaciones/ejecutar", token, "{}", respuesta);
             std::ostringstream linea;
-            linea << "[robot] aprobación codigo=" << codigo << " respuesta=" << (respuesta.empty() ? "(vacía)" : respuesta);
+            linea << "[robot] documentación codigo=" << codigo << " respuesta=" << (respuesta.empty() ? "(vacía)" : respuesta);
             registrar_log(log, linea.str());
             proxima_aprobacion = ahora + std::chrono::seconds(approval_interval);
         }

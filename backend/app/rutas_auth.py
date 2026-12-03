@@ -7,7 +7,7 @@ from datetime import date
 
 from flask import Blueprint, abort, current_app, jsonify, request, session
 
-from . import correo
+from . import correo, referidos
 from .db import consultar_uno, ejecutar, transaccion
 from .imagenes import guardar_tarjeta
 from .seguridad import hash_password, login_requerido, usuario_actual, verificar_password
@@ -90,16 +90,29 @@ def registro():
     if codigo_referido:
         referidor = consultar_uno(
             """
-            SELECT p.cuenta_id, c.estado
+            SELECT p.cuenta_id, c.estado, c.email
             FROM perfiles p
             JOIN cuentas c ON c.id = p.cuenta_id
             WHERE p.codigo_referido = %s
             """,
             (codigo_referido,),
         )
-        if not referidor or referidor["estado"] != "activo":
+        if not referidor or referidor["estado"] != "activo" or referidor["email"] == email:
             abort(400, description="El código de referido no es válido.")
         referido_por_id = referidor["cuenta_id"]
+
+        # Límite de abuso: si el referidor superó su cuota diaria, la cuenta se
+        # crea igual pero sin vínculo de referido (no se revela el motivo).
+        recientes = consultar_uno(
+            """
+            SELECT COUNT(*) AS total
+            FROM referidos
+            WHERE referidor_id = %s AND creado_en >= (NOW() - INTERVAL 1 DAY)
+            """,
+            (referido_por_id,),
+        )
+        if int((recientes or {}).get("total", 0)) >= current_app.config["REFERIDO_MAX_POR_DIA"]:
+            referido_por_id = None
 
     with transaccion():
         cuenta_id = ejecutar(
@@ -133,12 +146,14 @@ def registro():
             )
 
         if referido_por_id:
-            puntos = current_app.config["REFERIDO_PUNTOS"]
+            # El referido nace pendiente; no se otorgan puntos aquí.
             ejecutar(
-                "INSERT IGNORE INTO referidos (referidor_id, referido_id, puntos_otorgados) VALUES (%s, %s, %s)",
-                (referido_por_id, cuenta_id, puntos),
+                """
+                INSERT IGNORE INTO referidos (referidor_id, referido_id, puntos_otorgados, estado)
+                VALUES (%s, %s, %s, 'pendiente')
+                """,
+                (referido_por_id, cuenta_id, current_app.config["REFERIDO_PUNTOS"]),
             )
-            ejecutar("UPDATE perfiles SET puntos = puntos + %s WHERE cuenta_id = %s", (puntos, referido_por_id))
 
     aviso = (
         "Su cuenta fue creada y quedó pendiente de aprobación."
@@ -146,6 +161,7 @@ def registro():
         else "Su cuenta fue creada y ya puede iniciar sesión."
     )
     correo.enviar(email, "Registro recibido", f"Hola {nombre}. {aviso}")
+    referidos.crear_verificacion(cuenta_id, email, nombre)
     return jsonify(mensaje=texto, estado=estado), 201
 
 
@@ -191,8 +207,13 @@ def salir():
 @login_requerido
 def yo():
     usuario = usuario_actual()
+    referidos.liberar_retencion(usuario["id"])
     perfil = consultar_uno(
-        "SELECT fecha_nacimiento, codigo_referido, puntos, premium_hasta FROM perfiles WHERE cuenta_id = %s",
+        """
+        SELECT fecha_nacimiento, codigo_referido, puntos, puntos_retenidos,
+               retencion_hasta, correo_verificado_en, premium_hasta
+        FROM perfiles WHERE cuenta_id = %s
+        """,
         (usuario["id"],),
     )
     saldo = consultar_uno("SELECT saldo_centavos FROM saldos WHERE cuenta_id = %s", (usuario["id"],))
@@ -201,3 +222,38 @@ def yo():
         perfil=perfil,
         saldo_centavos=(saldo or {}).get("saldo_centavos", 0),
     )
+
+
+@bp.post("/verificar-correo")
+@limitar("registro")
+def verificar_correo():
+    datos = _datos()
+    token = str(datos.get("token", "")).strip()
+    cuenta_id = referidos.verificar_token(token)
+    if cuenta_id is None:
+        abort(400, description="El enlace de verificación no es válido o expiró.")
+    return jsonify(mensaje="Correo verificado correctamente.")
+
+
+@bp.post("/reenviar-verificacion")
+@limitar("registro")
+def reenviar_verificacion():
+    datos = _datos()
+    email = str(datos.get("email", "")).strip().lower()
+    # Respuesta genérica: no revela si la cuenta existe ni su estado.
+    mensaje = "Si la cuenta existe y su correo no está verificado, enviaremos un nuevo enlace."
+    if not email or "@" not in email:
+        return jsonify(mensaje=mensaje), 200
+
+    cuenta = consultar_uno(
+        """
+        SELECT c.id, c.nombre, c.email, p.correo_verificado_en
+        FROM cuentas c
+        JOIN perfiles p ON p.cuenta_id = c.id
+        WHERE c.email = %s
+        """,
+        (email,),
+    )
+    if cuenta and not cuenta["correo_verificado_en"]:
+        referidos.reenviar_verificacion(cuenta["id"], cuenta["email"], cuenta["nombre"])
+    return jsonify(mensaje=mensaje), 200

@@ -85,7 +85,7 @@ async function registrar() {
       datos.append("tarjeta", formulario.value.tarjeta);
 
     const respuesta = await api("/auth/registro", { metodo: "POST", cuerpo: datos });
-    mensaje.value = respuesta.mensaje;
+    mensaje.value = `${respuesta.mensaje} Revise su correo para verificar la cuenta.`;
     limpiar();
   } catch (e) {
     error.value = e.message;

@@ -13,6 +13,7 @@ import ConsultasView from "@/views/ConsultasView.vue";
 import AtencionView from "@/views/AtencionView.vue";
 import AlertasView from "@/views/AlertasView.vue";
 import CreditosView from "@/views/CreditosView.vue";
+import VerificarCorreoView from "@/views/VerificarCorreoView.vue";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -55,6 +56,7 @@ const router = createRouter({
       meta: { requiereSesion: true, roles: ["paciente", "profesional"] },
     },
     { path: "/creditos", name: "creditos", component: CreditosView, meta: { requiereSesion: true } },
+    { path: "/verificar-correo", name: "verificar-correo", component: VerificarCorreoView },
   ],
 });
 

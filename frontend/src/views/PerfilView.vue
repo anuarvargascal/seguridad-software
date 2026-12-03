@@ -61,8 +61,18 @@ async function guardar() {
   }
 }
 
-async function canjear() {
+async function reenviarVerificacion() {
   mensaje.value = "";
+  error.value = "";
+  try {
+    const r = await api("/auth/reenviar-verificacion", { metodo: "POST", cuerpo: { email: usuario.value?.email } });
+    mensaje.value = r.mensaje;
+  } catch (e) {
+    error.value = e.message;
+  }
+}
+
+async function canjear() {  mensaje.value = "";
   error.value = "";
   if (Number(meses.value) <= 0) return (error.value = "Ingrese un número de meses válido.");
   try {
@@ -101,8 +111,11 @@ onMounted(cargar);
           <h2 class="h6">Beneficios</h2>
           <p class="mb-1"><strong>Saldo:</strong> {{ formatoSaldo(saldoCentavos) }}</p>
           <p class="mb-1"><strong>Puntos:</strong> {{ perfil.puntos }}</p>
+          <p class="mb-1" v-if="perfil.puntos_retenidos"><strong>Puntos en retención:</strong> {{ perfil.puntos_retenidos }} (hasta {{ perfil.retencion_hasta }})</p>
+          <p class="mb-1"><strong>Correo verificado:</strong> {{ perfil.correo_verificado_en || 'No verificado' }}</p>
           <p class="mb-1"><strong>Código de referido:</strong> {{ perfil.codigo_referido || 'N/A' }}</p>
           <p class="mb-0"><strong>Premium hasta:</strong> {{ perfil.premium_hasta || 'Sin premium activo' }}</p>
+          <button v-if="!perfil.correo_verificado_en" class="btn btn-outline-dark btn-sm mt-2" @click="reenviarVerificacion">Reenviar verificación</button>
         </div></div>
         <div class="card shadow-sm"><div class="card-body">
           <h2 class="h6">Canjear puntos por premium</h2>

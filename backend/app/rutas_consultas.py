@@ -5,12 +5,36 @@ from datetime import datetime
 
 from flask import Blueprint, abort, current_app, jsonify, request
 
-from . import auditoria
+from . import auditoria, referidos
 from .db import consultar, consultar_uno, ejecutar, transaccion
 from .seguridad import login_requerido, rol_requerido, usuario_actual
 from .utiles import entero
 
 bp = Blueprint("consultas", __name__, url_prefix="/api")
+
+# Proyección explícita. El contenido clínico solo se selecciona para
+# pacientes y profesionales autorizados; el administrador recibe metadatos.
+COLUMNAS_METADATA = """
+    c.id, c.paciente_id, c.profesional_id, c.disponibilidad_id, c.costo_centavos,
+    c.estado, c.consentimiento_metricas, c.consentimiento_en,
+    c.iniciada_en, c.finalizada_en, c.creado_en
+"""
+COLUMNAS_CLINICAS = "c.diagnostico_resumen, c.notas_clinicas"
+CAMPOS_CLINICOS = ("diagnostico_resumen", "notas_clinicas")
+
+
+def _columnas_consulta(incluir_clinico: bool) -> str:
+    columnas = COLUMNAS_METADATA
+    if incluir_clinico:
+        columnas = f"{columnas}, {COLUMNAS_CLINICAS}"
+    return columnas
+
+
+def _serializar_consulta(consulta: dict, rol: str) -> dict:
+    """Excluye el contenido clínico de las respuestas administrativas."""
+    if rol != "admin":
+        return consulta
+    return {clave: valor for clave, valor in consulta.items() if clave not in CAMPOS_CLINICOS}
 
 
 def _parse_datetime(valor: str, campo: str) -> datetime:
@@ -21,9 +45,10 @@ def _parse_datetime(valor: str, campo: str) -> datetime:
 
 
 def _consulta_visible(id_consulta: int, usuario: dict) -> dict:
+    columnas = _columnas_consulta(usuario["rol"] != "admin")
     consulta = consultar_uno(
-        """
-        SELECT c.*, p.nombre AS paciente_nombre, pr.nombre AS profesional_nombre
+        f"""
+        SELECT {columnas}, p.nombre AS paciente_nombre, pr.nombre AS profesional_nombre
         FROM consultas c
         JOIN cuentas p ON p.id = c.paciente_id
         JOIN cuentas pr ON pr.id = c.profesional_id
@@ -108,6 +133,7 @@ def crear_disponibilidad():
         (usuario["id"], inicio, fin, costo),
         devolver_id=True,
     )
+    referidos.registrar_actividad(usuario["id"])
     return jsonify(mensaje="Disponibilidad publicada.", id=id_nuevo), 201
 
 
@@ -181,6 +207,7 @@ def reservar_consulta():
             (consulta_id, disponibilidad_id),
         )
 
+    referidos.registrar_actividad(usuario["id"])
     return jsonify(mensaje="Consulta reservada.", consulta_id=consulta_id), 201
 
 
@@ -189,15 +216,43 @@ def reservar_consulta():
 def historial_consultas():
     usuario = usuario_actual()
     if usuario["rol"] == "admin":
-        filas = consultar("SELECT * FROM consultas ORDER BY creado_en DESC")
+        filas = consultar(
+            f"""
+            SELECT {COLUMNAS_METADATA}, p.nombre AS paciente_nombre, pr.nombre AS profesional_nombre
+            FROM consultas c
+            JOIN cuentas p ON p.id = c.paciente_id
+            JOIN cuentas pr ON pr.id = c.profesional_id
+            ORDER BY c.creado_en DESC
+            """
+        )
     elif usuario["rol"] == "paciente":
-        filas = consultar("SELECT * FROM consultas WHERE paciente_id = %s ORDER BY creado_en DESC", (usuario["id"],))
+        filas = consultar(
+            f"""
+            SELECT {_columnas_consulta(True)}, p.nombre AS paciente_nombre, pr.nombre AS profesional_nombre
+            FROM consultas c
+            JOIN cuentas p ON p.id = c.paciente_id
+            JOIN cuentas pr ON pr.id = c.profesional_id
+            WHERE c.paciente_id = %s
+            ORDER BY c.creado_en DESC
+            """,
+            (usuario["id"],),
+        )
     elif usuario["rol"] == "profesional":
-        filas = consultar("SELECT * FROM consultas WHERE profesional_id = %s ORDER BY creado_en DESC", (usuario["id"],))
+        filas = consultar(
+            f"""
+            SELECT {_columnas_consulta(True)}, p.nombre AS paciente_nombre, pr.nombre AS profesional_nombre
+            FROM consultas c
+            JOIN cuentas p ON p.id = c.paciente_id
+            JOIN cuentas pr ON pr.id = c.profesional_id
+            WHERE c.profesional_id = %s
+            ORDER BY c.creado_en DESC
+            """,
+            (usuario["id"],),
+        )
     else:
         abort(403)
     auditoria.registrar_lectura_clinica(recurso_tipo="consulta", recurso_id="listado", resultado="EXITOSO")
-    return jsonify(consultas=filas)
+    return jsonify(consultas=[_serializar_consulta(fila, usuario["rol"]) for fila in filas])
 
 
 @bp.get("/consultas/<int:id_consulta>")
@@ -206,7 +261,7 @@ def detalle_consulta(id_consulta: int):
     usuario = usuario_actual()
     consulta = _consulta_visible(id_consulta, usuario)
     auditoria.registrar_lectura_clinica(recurso_tipo="consulta", recurso_id=id_consulta, resultado="EXITOSO")
-    return jsonify(consulta=consulta)
+    return jsonify(consulta=_serializar_consulta(consulta, usuario["rol"]))
 
 
 @bp.post("/consultas/<int:id_consulta>/consentimiento")

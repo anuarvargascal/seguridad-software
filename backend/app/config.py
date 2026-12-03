@@ -6,6 +6,22 @@ from pathlib import Path
 
 RAIZ_CASOS = Path(__file__).resolve().parents[2] / "casos"
 
+# Valores que aparecieron en el paquete auditado o en ejemplos. Se rechazan
+# siempre, aunque cumplan la longitud mínima.
+VALORES_PROHIBIDOS = {
+    "admin123",
+    "prueba123",
+    "root",
+    "simulada",
+    "worker-token",
+    "changeme",
+    "password",
+    "contrasena",
+    "contraseña",
+    "secreto",
+    "secret",
+}
+
 
 def cargar_caso() -> dict:
     """Lee casos/<caso>/caso.json: roles, cuentas de prueba y API externa."""
@@ -16,12 +32,61 @@ def cargar_caso() -> dict:
     return datos
 
 
+def _validar_secreto(nombre: str, valor: str, minimo: int = 32) -> str:
+    """Falla en el arranque si el valor está ausente, es corto o es de ejemplo.
+
+    El mensaje nunca incluye el valor recibido.
+    """
+    limpio = (valor or "").strip()
+    if not limpio or len(limpio) < minimo:
+        raise RuntimeError(
+            f"[Seguridad] {nombre} debe tener al menos {minimo} caracteres y no puede quedar vacío. "
+            f"Genere uno con: python scripts/generar_secretos.py"
+        )
+    if limpio.lower() in VALORES_PROHIBIDOS:
+        raise RuntimeError(
+            f"[Seguridad] {nombre} usa un valor de ejemplo conocido. "
+            f"Genere uno nuevo con: python scripts/generar_secretos.py"
+        )
+    return limpio
+
+
+def validar_password(nombre: str, valor: str, minimo: int = 16) -> str:
+    """Valida contraseñas administrativas, de base de datos y de cuentas sembradas."""
+    limpio = (valor or "").strip()
+    if not limpio or len(limpio) < minimo:
+        raise RuntimeError(
+            f"[Seguridad] {nombre} debe tener al menos {minimo} caracteres y no puede quedar vacío."
+        )
+    if limpio.lower() in VALORES_PROHIBIDOS:
+        raise RuntimeError(
+            f"[Seguridad] {nombre} usa un valor de ejemplo conocido. Genere uno nuevo con: "
+            f"python scripts/generar_secretos.py"
+        )
+    return limpio
+
+
 def parametros_db() -> dict:
+    """Parámetros de conexión. Sin usuario root ni contraseña por defecto."""
+    usuario = (os.environ.get("DB_USER") or "").strip()
+    password = os.environ.get("DB_PASSWORD") or ""
+    if not usuario:
+        raise RuntimeError(
+            "[Seguridad] DB_USER es obligatorio. La aplicación no se conecta como root; "
+            "use el usuario dedicado creado por database/init/02b-usuario-app.sql."
+        )
+    if usuario.lower() == "root":
+        raise RuntimeError(
+            "[Seguridad] DB_USER no puede ser root. Use el usuario dedicado de la aplicación."
+        )
+    if not password:
+        raise RuntimeError("[Seguridad] DB_PASSWORD es obligatorio y no tiene valor por defecto.")
+
     return {
         "host": os.environ.get("DB_HOST", "db"),
         "port": int(os.environ.get("DB_PORT", "3306")),
-        "user": os.environ.get("DB_USER", "root"),
-        "password": os.environ.get("MYSQL_ROOT_PASSWORD", "root"),
+        "user": usuario,
+        "password": password,
         "database": os.environ.get("MYSQL_DATABASE", "app"),
         "connection_timeout": 5,
     }
@@ -32,16 +97,6 @@ def _lista_origenes(texto: str) -> list[str]:
 
 def _booleano(texto: str) -> bool:
     return str(texto).strip().lower() in ("1", "true", "si", "sí", "yes", "on")
-
-
-def _validar_secreto(nombre: str, valor: str, minimo: int = 32) -> str:
-    """Falla en el arranque si el valor está ausente o es demasiado corto (H8/H9)."""
-    if not valor or len(valor) < minimo:
-        raise RuntimeError(
-            f"[Seguridad] {nombre} debe tener al menos {minimo} caracteres. "
-            f"Genere uno con: python -c \"import secrets; print(secrets.token_hex({minimo // 2}))\""
-        )
-    return valor
 
 
 def cargar_configuracion() -> dict:
@@ -79,6 +134,15 @@ def cargar_configuracion() -> dict:
         "MAX_CONTENT_LENGTH": int(os.environ.get("IMAGEN_MAX_BYTES", str(2 * 1024 * 1024))),
         "TARJETAS_DIR": os.environ.get("TARJETAS_DIR", "/var/lib/healthsync/tarjetas"),
         "CORS_ORIGINS": _lista_origenes(os.environ.get("CORS_ORIGINS", "")),
+
+        # verificación de correo y retención de puntos.
+        "VERIFICACION_EXPIRACION_HORAS": int(os.environ.get("VERIFICACION_EXPIRACION_HORAS", "24")),
+        "REFERIDO_RETENCION_DIAS": int(os.environ.get("REFERIDO_RETENCION_DIAS", "7")),
+        "REFERIDO_MAX_POR_DIA": int(os.environ.get("REFERIDO_MAX_POR_DIA", "5")),
+
+        #transferencias pendientes de confirmación.
+        "TRANSFERENCIA_EXPIRACION_HORAS": int(os.environ.get("TRANSFERENCIA_EXPIRACION_HORAS", "48")),
+        "TRANSFERENCIA_MAX_PENDIENTES": int(os.environ.get("TRANSFERENCIA_MAX_PENDIENTES", "10")),
 
         "RATELIMIT_ACTIVO": _booleano(os.environ.get("RATELIMIT_ACTIVO", "1")),
         "RATELIMIT_STORAGE_URI": os.environ.get("RATELIMIT_STORAGE_URI", "memory://").strip(),

@@ -1,4 +1,4 @@
--- Módulos de HealthSync (fase 1)
+-- Módulos de HealthSync 
 -- MySQL 8.4, InnoDB, utf8mb4_general_ci
 
 CREATE TABLE IF NOT EXISTS perfiles (
@@ -13,12 +13,18 @@ CREATE TABLE IF NOT EXISTS perfiles (
     codigo_referido VARCHAR(20) NULL,
     referido_por BIGINT UNSIGNED NULL,
     puntos INT NOT NULL DEFAULT 0,
+    -- Puntos acreditados por referidos que aún están en retención.
+    puntos_retenidos INT NOT NULL DEFAULT 0,
+    retencion_hasta DATETIME NULL,
+    -- Fecha en que la cuenta confirmó su correo (NULL = no verificado).
+    correo_verificado_en DATETIME NULL,
     premium_hasta DATE NULL,
     CONSTRAINT uq_perfiles_codigo_referido UNIQUE (codigo_referido),
     CONSTRAINT fk_perfiles_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
     CONSTRAINT fk_perfiles_aprobado_por FOREIGN KEY (aprobado_por) REFERENCES cuentas(id) ON DELETE CASCADE,
     CONSTRAINT fk_perfiles_referido_por FOREIGN KEY (referido_por) REFERENCES cuentas(id) ON DELETE CASCADE,
-    CONSTRAINT ck_perfiles_puntos CHECK (puntos >= 0)
+    CONSTRAINT ck_perfiles_puntos CHECK (puntos >= 0),
+    CONSTRAINT ck_perfiles_retenidos CHECK (puntos_retenidos >= 0 AND puntos_retenidos <= puntos)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS solicitudes_profesional (
@@ -26,6 +32,9 @@ CREATE TABLE IF NOT EXISTS solicitudes_profesional (
     cuenta_id BIGINT UNSIGNED NOT NULL,
     estado ENUM('pendiente','aprobada','rechazada') NOT NULL DEFAULT 'pendiente',
     origen ENUM('registro','manual','automatico') NOT NULL DEFAULT 'registro',
+    -- El robot solo marca documentación completa; no habilita la cuenta.
+    documentacion_completa TINYINT(1) NOT NULL DEFAULT 0,
+    verificada_por_robot_en DATETIME NULL,
     revisado_por BIGINT UNSIGNED NULL,
     revisado_en DATETIME NULL,
     motivo VARCHAR(255) NULL,
@@ -41,11 +50,51 @@ CREATE TABLE IF NOT EXISTS referidos (
     referidor_id BIGINT UNSIGNED NOT NULL,
     referido_id BIGINT UNSIGNED NOT NULL,
     puntos_otorgados INT NOT NULL,
+    -- El referido nace pendiente y solo se acredita una vez verificado
+    -- el correo y completada una actividad real del referido.
+    estado ENUM('pendiente','acreditado','anulado') NOT NULL DEFAULT 'pendiente',
+    acreditado_en DATETIME NULL,
+    motivo VARCHAR(120) NULL,
     creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_referidos_referido UNIQUE (referido_id),
     CONSTRAINT fk_referidos_referidor FOREIGN KEY (referidor_id) REFERENCES cuentas(id) ON DELETE CASCADE,
     CONSTRAINT fk_referidos_referido FOREIGN KEY (referido_id) REFERENCES cuentas(id) ON DELETE CASCADE,
-    CONSTRAINT ck_referidos_puntos CHECK (puntos_otorgados > 0)
+    CONSTRAINT ck_referidos_puntos CHECK (puntos_otorgados > 0),
+    INDEX ix_referidos_referidor_estado (referidor_id, estado)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Tokens de verificación de correo. Se guarda solo el hash SHA-256.
+CREATE TABLE IF NOT EXISTS verificaciones_correo (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    cuenta_id BIGINT UNSIGNED NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    expira_en DATETIME NOT NULL,
+    usado_en DATETIME NULL,
+    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_verificaciones_token UNIQUE (token_hash),
+    CONSTRAINT fk_verificaciones_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    INDEX ix_verificaciones_cuenta (cuenta_id, expira_en)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Transferencias pendientes de confirmación por el destinatario.
+CREATE TABLE IF NOT EXISTS transferencias_pendientes (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    referencia CHAR(32) NOT NULL,
+    origen_id BIGINT UNSIGNED NOT NULL,
+    email_destino VARCHAR(254) NOT NULL,
+    monto_centavos BIGINT NOT NULL,
+    descripcion VARCHAR(255) NOT NULL,
+    estado ENUM('pendiente','confirmada','cancelada','expirada') NOT NULL DEFAULT 'pendiente',
+    token_hash CHAR(64) NULL,
+    expira_en DATETIME NOT NULL,
+    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resuelto_en DATETIME NULL,
+    CONSTRAINT uq_transferencias_referencia UNIQUE (referencia),
+    CONSTRAINT uq_transferencias_token UNIQUE (token_hash),
+    CONSTRAINT fk_transferencias_origen FOREIGN KEY (origen_id) REFERENCES cuentas(id) ON DELETE CASCADE,
+    CONSTRAINT ck_transferencias_monto CHECK (monto_centavos > 0),
+    INDEX ix_transferencias_destino_estado (email_destino, estado),
+    INDEX ix_transferencias_origen_estado (origen_id, estado)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS canjes_premium (

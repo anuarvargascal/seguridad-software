@@ -71,8 +71,10 @@ onMounted(cargar);
         <div class="card shadow-sm"><div class="card-body">
           <h2 class="h6">Detalle #{{ detalle.id }}</h2>
           <p class="mb-1"><strong>Estado:</strong> {{ detalle.estado }}</p>
-          <p class="mb-1"><strong>Diagnóstico:</strong> {{ detalle.diagnostico_resumen || 'Sin registrar' }}</p>
-          <p class="mb-1"><strong>Notas:</strong> {{ detalle.notas_clinicas || 'Sin registrar' }}</p>
+          <template v-if="sesion.usuario?.rol !== 'admin'">
+            <p class="mb-1"><strong>Diagnóstico:</strong> {{ detalle.diagnostico_resumen || 'Sin registrar' }}</p>
+            <p class="mb-1"><strong>Notas:</strong> {{ detalle.notas_clinicas || 'Sin registrar' }}</p>
+          </template>
           <p class="mb-2"><strong>Costo:</strong> {{ formatoCosto(detalle.costo_centavos) }}</p>
 
           <div v-if="sesion.usuario?.rol==='paciente'" class="form-check form-switch mb-2">

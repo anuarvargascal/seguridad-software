@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, current_app, jsonify, send_file
 
-from . import auditoria
+from . import auditoria, referidos
 from .db import consultar, consultar_uno, ejecutar, transaccion
 from .seguridad import login_requerido, usuario_actual
 from .utiles import entero
@@ -15,10 +15,12 @@ bp = Blueprint("perfil", __name__, url_prefix="/api")
 @login_requerido
 def ver_perfil():
     usuario = usuario_actual()
+    referidos.liberar_retencion(usuario["id"])
     perfil = consultar_uno(
         """
         SELECT cuenta_id, fecha_nacimiento, tarjeta_nombre_original, tarjeta_mime,
-               aprobado_en, motivo_rechazo, codigo_referido, referido_por, puntos, premium_hasta
+               aprobado_en, motivo_rechazo, codigo_referido, referido_por, puntos,
+               puntos_retenidos, retencion_hasta, correo_verificado_en, premium_hasta
         FROM perfiles WHERE cuenta_id = %s
         """,
         (usuario["id"],),
@@ -94,9 +96,15 @@ def canjear_premium():
     puntos_por_mes = current_app.config["PREMIUM_PUNTOS_POR_MES"]
     puntos_requeridos = meses * puntos_por_mes
 
+    referidos.liberar_retencion(usuario["id"])
+
     with transaccion():
-        perfil = consultar_uno("SELECT puntos FROM perfiles WHERE cuenta_id = %s FOR UPDATE", (usuario["id"],))
-        if not perfil or perfil["puntos"] < puntos_requeridos:
+        perfil = consultar_uno(
+            "SELECT puntos, puntos_retenidos FROM perfiles WHERE cuenta_id = %s FOR UPDATE",
+            (usuario["id"],),
+        )
+        disponibles = 0 if not perfil else int(perfil["puntos"]) - int(perfil["puntos_retenidos"])
+        if not perfil or disponibles < puntos_requeridos:
             abort(409, description="Puntos insuficientes para el canje.")
 
         ejecutar(

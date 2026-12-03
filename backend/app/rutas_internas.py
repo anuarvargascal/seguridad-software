@@ -44,8 +44,13 @@ def pendientes():
 
 @bp.post("/aprobaciones/ejecutar")
 def ejecutar_aprobaciones():
+    """comprueba documentación y prepara la revisión humana.
+
+    El robot NO habilita cuentas profesionales. Solo marca que la documentación
+    está completa; la aprobación sigue siendo exclusiva de un administrador.
+    """
     revisadas = 0
-    aprobadas = 0
+    completas = 0
 
     pendientes_prof = consultar(
         """
@@ -65,37 +70,45 @@ def ejecutar_aprobaciones():
     with transaccion():
         for fila in pendientes_prof:
             revisadas += 1
-            ejecutar(
-                "UPDATE solicitudes_profesional SET estado = 'aprobada', revisado_en = NOW(), origen = 'automatico' WHERE id = %s",
+            filas = ejecutar(
+                """
+                UPDATE solicitudes_profesional
+                SET documentacion_completa = 1,
+                    verificada_por_robot_en = NOW(),
+                    origen = 'automatico'
+                WHERE id = %s AND estado = 'pendiente'
+                """,
                 (fila["id"],),
             )
-            ejecutar("UPDATE cuentas SET estado = 'activo' WHERE id = %s", (fila["cuenta_id"],))
-            ejecutar(
-                "UPDATE perfiles SET aprobado_en = NOW(), motivo_rechazo = NULL WHERE cuenta_id = %s",
-                (fila["cuenta_id"],),
-            )
-            aprobadas += 1
+            if filas == 1:
+                completas += 1
 
     for fila in pendientes_prof:
         correo.enviar_una_vez(
-            "aprobacion_automatica",
+            "documentacion_completa",
             str(fila["id"]),
             fila["email"],
-            "Cuenta profesional aprobada",
-            f"Hola {fila['nombre']}, su cuenta fue aprobada automáticamente.",
+            "Documentación recibida",
+            (
+                f"Hola {fila['nombre']}, su documentación está completa y quedó "
+                "pendiente de validación por un administrador."
+            ),
         )
 
-    if revisadas > 0 or aprobadas > 0:
+    if revisadas > 0 or completas > 0:
         auditoria.registrar_evento(
-            accion="ADMIN_BATCH_APPROVE",
+            accion="ROBOT_DOC_CHECK",
             recurso_tipo="solicitud_profesional",
             recurso_id="lote",
             resultado="EXITOSO",
-            valor_posterior={"revisadas": revisadas, "aprobadas": aprobadas},
+            valor_posterior={"revisadas": revisadas, "completas": completas},
             origen_evento="sistema",
         )
-    
-    return Response(f"revisadas={revisadas} aprobadas={aprobadas}\n", mimetype="text/plain")
+
+    return Response(
+        f"revisadas={revisadas} completas={completas} pendientes_revision={completas}\n",
+        mimetype="text/plain",
+    )
 
 
 @bp.post("/alertas/evaluar")

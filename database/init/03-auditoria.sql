@@ -1,4 +1,4 @@
--- Auditoría H-08: trazabilidad de accesos clínicos y acciones administrativas.
+-- Auditoría: trazabilidad de accesos clínicos y acciones administrativas.
 -- Idempotente: puede ejecutarse múltiples veces.
 
 CREATE TABLE IF NOT EXISTS auditoria (
@@ -478,8 +478,11 @@ SELECT IF(
     CONCAT("REVOKE UPDATE, DELETE ON `", DATABASE(), "`.auditoria FROM 'app'@'%'") ,
     'SELECT 1'
 ) INTO @sql
-FROM mysql.user
-WHERE User = 'app' AND Host = '%';
+FROM information_schema.TABLE_PRIVILEGES
+WHERE TABLE_SCHEMA = DATABASE()
+  AND TABLE_NAME = 'auditoria'
+  AND GRANTEE = "'app'@'%'"
+  AND PRIVILEGE_TYPE IN ('UPDATE', 'DELETE');
 PREPARE stmt FROM @sql;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
@@ -490,8 +493,11 @@ SELECT IF(
     CONCAT("REVOKE UPDATE, DELETE ON `", DATABASE(), "`.auditoria FROM 'app'@'localhost'") ,
     'SELECT 1'
 ) INTO @sql
-FROM mysql.user
-WHERE User = 'app' AND Host = 'localhost';
+FROM information_schema.TABLE_PRIVILEGES
+WHERE TABLE_SCHEMA = DATABASE()
+  AND TABLE_NAME = 'auditoria'
+  AND GRANTEE = "'app'@'localhost'"
+  AND PRIVILEGE_TYPE IN ('UPDATE', 'DELETE');
 PREPARE stmt FROM @sql;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
