@@ -102,7 +102,7 @@ onMounted(cargar);
             <div class="col-md-6"><label class="form-label" for="perfil-rol">Rol</label><input id="perfil-rol" class="form-control" :value="usuario.rol" disabled /></div>
             <div class="col-md-6"><label class="form-label" for="perfil-nombre">Nombre</label><input id="perfil-nombre" class="form-control" v-model="formulario.nombre" required /></div>
             <div class="col-md-6"><label class="form-label" for="perfil-fecha-nacimiento">Fecha de nacimiento</label><input id="perfil-fecha-nacimiento" class="form-control" type="date" v-model="formulario.fecha_nacimiento" required /></div>
-            <div class="col-12"><button class="btn btn-dark">Guardar cambios</button></div>
+            <div class="col-12"><button type="submit" class="btn btn-dark">Guardar cambios</button></div>
           </form>
         </div></div>
       </div>
@@ -115,11 +115,11 @@ onMounted(cargar);
           <p class="mb-1"><strong>Correo verificado:</strong> {{ perfil.correo_verificado_en || 'No verificado' }}</p>
           <p class="mb-1"><strong>Código de referido:</strong> {{ perfil.codigo_referido || 'N/A' }}</p>
           <p class="mb-0"><strong>Premium hasta:</strong> {{ perfil.premium_hasta || 'Sin premium activo' }}</p>
-          <button v-if="!perfil.correo_verificado_en" class="btn btn-outline-dark btn-sm mt-2" @click="reenviarVerificacion">Reenviar verificación</button>
+          <button type="button" v-if="!perfil.correo_verificado_en" class="btn btn-outline-dark btn-sm mt-2" @click="reenviarVerificacion">Reenviar verificación</button>
         </div></div>
         <div class="card shadow-sm"><div class="card-body">
           <h2 class="h6">Canjear puntos por premium</h2>
-          <div class="input-group"><label class="visually-hidden" for="canje-meses">Meses de premium</label><input id="canje-meses" type="number" min="1" class="form-control" v-model.number="meses" /><button class="btn btn-outline-dark" @click="canjear">Canjear</button></div>
+          <div class="input-group"><label class="visually-hidden" for="canje-meses">Meses de premium</label><input id="canje-meses" type="number" min="1" class="form-control" v-model.number="meses" /><button type="button" class="btn btn-outline-dark" @click="canjear">Canjear</button></div>
         </div></div>
       </div>
 

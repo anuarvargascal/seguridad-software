@@ -55,14 +55,14 @@ onMounted(cargar);
         <div class="col-md-4"><label class="form-label" for="disponibilidad-inicio">Inicio</label><input id="disponibilidad-inicio" type="datetime-local" class="form-control" v-model="formulario.inicio" required /></div>
         <div class="col-md-4"><label class="form-label" for="disponibilidad-fin">Fin</label><input id="disponibilidad-fin" type="datetime-local" class="form-control" v-model="formulario.fin" required /></div>
         <div class="col-md-2"><label class="form-label" for="disponibilidad-costo">Costo centavos</label><input id="disponibilidad-costo" type="number" min="0" class="form-control" v-model.number="formulario.costo_centavos" /></div>
-        <div class="col-md-2 d-flex align-items-end"><button class="btn btn-dark w-100">Publicar</button></div>
+        <div class="col-md-2 d-flex align-items-end"><button type="submit" class="btn btn-dark w-100">Publicar</button></div>
       </form>
     </div></div>
 
     <div class="card shadow-sm"><div class="card-body">
       <h2 class="h6">Mis espacios</h2>
       <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Inicio</th><th>Fin</th><th>Costo</th><th>Estado</th><th></th></tr></thead><tbody>
-        <tr v-for="d in lista" :key="d.id"><td>{{ d.inicio }}</td><td>{{ d.fin }}</td><td>{{ d.costo_centavos }}</td><td>{{ d.estado }}</td><td><button v-if="d.estado==='disponible'" class="btn btn-outline-danger btn-sm" @click="eliminar(d.id)">Eliminar</button></td></tr>
+        <tr v-for="d in lista" :key="d.id"><td>{{ d.inicio }}</td><td>{{ d.fin }}</td><td>{{ d.costo_centavos }}</td><td>{{ d.estado }}</td><td><button type="button" v-if="d.estado==='disponible'" class="btn btn-outline-danger btn-sm" @click="eliminar(d.id)">Eliminar</button></td></tr>
         <tr v-if="lista.length===0"><td colspan="5" class="text-secondary">No hay disponibilidades cargadas.</td></tr>
       </tbody></table></div>
     </div></div>

@@ -109,7 +109,7 @@ onMounted(async () => {
         <div class="col-md-4"><label class="visually-hidden" for="transferencia-correo-destino">Correo destino</label><input id="transferencia-correo-destino" class="form-control" type="email" placeholder="Correo destino" v-model="transferencia.email_destino" required /></div>
         <div class="col-md-3"><label class="visually-hidden" for="transferencia-monto">Monto centavos</label><input id="transferencia-monto" class="form-control" type="number" min="1" placeholder="Monto centavos" v-model.number="transferencia.monto_centavos" required /></div>
         <div class="col-md-3"><label class="visually-hidden" for="transferencia-descripcion">Descripción</label><input id="transferencia-descripcion" class="form-control" placeholder="Descripción" v-model="transferencia.descripcion" /></div>
-        <div class="col-md-2"><button class="btn btn-dark w-100">Solicitar</button></div>
+        <div class="col-md-2"><button type="submit" class="btn btn-dark w-100">Solicitar</button></div>
       </form>
     </div></div>
 
@@ -117,7 +117,7 @@ onMounted(async () => {
       <h2 class="h6">Confirmar una transferencia recibida</h2>
       <form class="row g-2" @submit.prevent="confirmar">
         <div class="col-md-8"><label class="visually-hidden" for="confirmar-codigo">Código de confirmación</label><input id="confirmar-codigo" class="form-control" placeholder="Código de confirmación recibido por correo" v-model="codigo" /></div>
-        <div class="col-md-4"><button class="btn btn-outline-dark w-100">Confirmar</button></div>
+        <div class="col-md-4"><button type="submit" class="btn btn-outline-dark w-100">Confirmar</button></div>
       </form>
       <div v-if="transferencias.entrantes?.length" class="table-responsive mt-3">
         <table class="table table-sm mb-0"><thead><tr><th>Monto</th><th>Descripción</th><th>Vence</th></tr></thead><tbody>
@@ -131,7 +131,7 @@ onMounted(async () => {
       <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Referencia</th><th>Destino</th><th>Monto</th><th>Estado</th><th>Vence</th><th></th></tr></thead><tbody>
         <tr v-for="t in transferencias.salientes" :key="t.referencia">
           <td>{{ t.referencia }}</td><td>{{ t.email_destino }}</td><td>{{ t.monto_centavos }}</td><td>{{ t.estado }}</td><td>{{ t.expira_en }}</td>
-          <td><button v-if="t.estado === 'pendiente'" class="btn btn-outline-danger btn-sm" @click="cancelar(t.referencia)">Cancelar</button></td>
+          <td><button type="button" v-if="t.estado === 'pendiente'" class="btn btn-outline-danger btn-sm" @click="cancelar(t.referencia)">Cancelar</button></td>
         </tr>
         <tr v-if="!transferencias.salientes?.length"><td colspan="6" class="text-secondary">Sin solicitudes enviadas.</td></tr>
       </tbody></table></div>

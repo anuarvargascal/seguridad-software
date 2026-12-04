@@ -58,7 +58,7 @@ async function salir() {
 
         <div v-if="sesion.usuario" class="d-flex align-items-center gap-3 text-white small">
           <span>{{ sesion.usuario.nombre }} ({{ sesion.usuario.rol }})</span>
-          <button class="btn btn-outline-light btn-sm" @click="salir">Salir</button>
+          <button type="button" class="btn btn-outline-light btn-sm" @click="salir">Salir</button>
         </div>
         <div v-else class="d-flex gap-2">
           <RouterLink class="btn btn-outline-light btn-sm" to="/ingresar">Ingresar</RouterLink>

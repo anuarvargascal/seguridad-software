@@ -58,7 +58,7 @@ onMounted(cargarPanel);
   <section>
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
       <h1 class="h4 mb-0">Panel</h1>
-      <button class="btn btn-outline-dark btn-sm" @click="cargarPanel">Actualizar</button>
+      <button type="button" class="btn btn-outline-dark btn-sm" @click="cargarPanel">Actualizar</button>
     </div>
 
     <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>

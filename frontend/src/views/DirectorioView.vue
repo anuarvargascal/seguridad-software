@@ -71,7 +71,7 @@ onMounted(buscar);
         <input id="directorio-termino" v-model="termino" class="form-control" placeholder="Buscar por nombre" />
       </div>
       <div class="col-md-auto">
-        <button class="btn btn-dark">Buscar</button>
+        <button type="submit" class="btn btn-dark">Buscar</button>
       </div>
     </form>
 
@@ -90,7 +90,7 @@ onMounted(buscar);
                   · Costo desde {{ formatoMoneda(prof.costo_desde_centavos) }}
                 </p>
               </div>
-              <button class="btn btn-outline-dark btn-sm" @click="verDisponibilidad(prof.id)">
+              <button type="button" class="btn btn-outline-dark btn-sm" @click="verDisponibilidad(prof.id)">
                 {{ cargandoDisponibilidad[prof.id] ? "Consultando..." : "Ver disponibilidad" }}
               </button>
             </div>
@@ -112,6 +112,7 @@ onMounted(buscar);
                     <td>{{ formatoMoneda(espacio.costo_centavos) }}</td>
                     <td class="text-end">
                       <button
+                        type="button"
                         v-if="sesion.usuario?.rol === 'paciente'"
                         class="btn btn-primary btn-sm"
                         @click="reservar(espacio.id)"

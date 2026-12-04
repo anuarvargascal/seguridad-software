@@ -139,7 +139,7 @@ async function registrar() {
             <div v-if="mensaje" class="alert alert-success mt-3 py-2">{{ mensaje }}</div>
             <div v-if="error" class="alert alert-danger mt-3 py-2">{{ error }}</div>
 
-            <button class="btn btn-dark mt-2" :disabled="cargando">
+            <button type="submit" class="btn btn-dark mt-2" :disabled="cargando">
               {{ cargando ? "Registrando..." : "Crear cuenta" }}
             </button>
           </form>

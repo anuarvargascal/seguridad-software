@@ -136,7 +136,7 @@ onMounted(async () => {
               </option>
             </select>
         </div>
-        <div class="col-md-2"><button class="btn btn-dark w-100">Crear</button></div>
+        <div class="col-md-2"><button type="submit" class="btn btn-dark w-100">Crear</button></div>
       </form>
     </div></div>
 
@@ -150,10 +150,10 @@ onMounted(async () => {
           <td>{{ a.activa ? 'Sí' : 'No' }}</td>
           <td><span>{{ nombreProfesional(a.profesional_id) }}</span></td>
           <td class="d-flex gap-1 flex-wrap" v-if="sesion.usuario?.rol==='paciente'">
-            <button class="btn btn-outline-dark btn-sm" @click="editando = JSON.parse(JSON.stringify(a))">Editar</button>
-            <button class="btn btn-outline-danger btn-sm" @click="eliminar(a.id)">Eliminar</button>
-            <button class="btn btn-outline-secondary btn-sm" @click="autorizar(a.id, a.profesional_id)">Autorizar</button>
-            <button class="btn btn-outline-secondary btn-sm" @click="revocar(a.id)">Revocar</button>
+            <button type="button" class="btn btn-outline-dark btn-sm" @click="editando = JSON.parse(JSON.stringify(a))">Editar</button>
+            <button type="button" class="btn btn-outline-danger btn-sm" @click="eliminar(a.id)">Eliminar</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" @click="autorizar(a.id, a.profesional_id)">Autorizar</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" @click="revocar(a.id)">Revocar</button>
           </td>
           <td v-else class="text-secondary">Solo lectura</td>
         </tr>
@@ -168,7 +168,7 @@ onMounted(async () => {
         <div class="col-md-2"><label class="visually-hidden" for="editar-alerta-umbral">Umbral</label><input id="editar-alerta-umbral" type="number" step="0.01" class="form-control" v-model.number="editando.umbral" /></div>
         <div class="col-md-2"><label class="visually-hidden" for="editar-alerta-activa">Estado</label><select id="editar-alerta-activa" class="form-select" v-model.number="editando.activa"><option :value="1">Activa</option><option :value="0">Inactiva</option></select></div>
         <div class="col-md-3"><label class="visually-hidden" for="editar-alerta-profesional">ID profesional</label><input id="editar-alerta-profesional" class="form-control" v-model="editando.profesional_id" placeholder="ID profesional" /></div>
-        <div class="col-md-3 d-flex gap-2"><button class="btn btn-dark btn-sm" @click="guardarEdicion(editando)">Guardar</button><button class="btn btn-outline-secondary btn-sm" @click="editando=null">Cancelar</button></div>
+        <div class="col-md-3 d-flex gap-2"><button type="button" class="btn btn-dark btn-sm" @click="guardarEdicion(editando)">Guardar</button><button type="button" class="btn btn-outline-secondary btn-sm" @click="editando=null">Cancelar</button></div>
       </div>
     </div></div>
 

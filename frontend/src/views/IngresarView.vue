@@ -59,7 +59,7 @@ async function ingresar() {
               <input id="password" v-model="password" type="password" class="form-control" autocomplete="current-password" required />
             </div>
             <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
-            <button class="btn btn-dark w-100" :disabled="cargando">
+            <button type="submit" class="btn btn-dark w-100" :disabled="cargando">
               {{ cargando ? "Ingresando..." : "Ingresar" }}
             </button>
           </form>

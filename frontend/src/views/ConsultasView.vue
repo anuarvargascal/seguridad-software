@@ -61,7 +61,7 @@ onMounted(cargar);
         <div class="card shadow-sm"><div class="card-body">
           <h2 class="h6">Historial</h2>
           <div class="table-responsive"><table class="table table-sm"><thead><tr><th>ID</th><th>Estado</th><th>Fecha</th><th>Costo</th><th></th></tr></thead><tbody>
-            <tr v-for="c in consultas" :key="c.id"><td>{{ c.id }}</td><td>{{ c.estado }}</td><td>{{ c.creado_en }}</td><td>{{ formatoCosto(c.costo_centavos) }}</td><td><button class="btn btn-outline-dark btn-sm" @click="verDetalle(c.id)">Detalle</button></td></tr>
+            <tr v-for="c in consultas" :key="c.id"><td>{{ c.id }}</td><td>{{ c.estado }}</td><td>{{ c.creado_en }}</td><td>{{ formatoCosto(c.costo_centavos) }}</td><td><button type="button" class="btn btn-outline-dark btn-sm" @click="verDetalle(c.id)">Detalle</button></td></tr>
             <tr v-if="consultas.length===0"><td colspan="5" class="text-secondary">No hay consultas.</td></tr>
           </tbody></table></div>
         </div></div>
@@ -81,7 +81,7 @@ onMounted(cargar);
             <input id="consentimiento" class="form-check-input" type="checkbox" v-model="consentimiento" />
             <label for="consentimiento" class="form-check-label">Autorizar acceso a métricas</label>
           </div>
-          <button v-if="sesion.usuario?.rol==='paciente'" class="btn btn-outline-dark btn-sm mb-2" @click="guardarConsentimiento">Guardar consentimiento</button>
+          <button type="button" v-if="sesion.usuario?.rol==='paciente'" class="btn btn-outline-dark btn-sm mb-2" @click="guardarConsentimiento">Guardar consentimiento</button>
 
           <RouterLink
             v-if="sesion.usuario?.rol==='profesional'"

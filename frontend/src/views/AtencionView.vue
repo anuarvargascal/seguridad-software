@@ -83,9 +83,9 @@ onMounted(cargarDetalle);
           <p class="mb-1"><strong>Consentimiento:</strong> {{ consulta.consentimiento_metricas ? 'Otorgado' : 'No otorgado' }}</p>
           <p class="mb-3"><strong>Paciente:</strong> {{ consulta.paciente_nombre || consulta.paciente_id }}</p>
           <div class="d-flex gap-2 flex-wrap">
-            <button class="btn btn-outline-dark btn-sm" @click="iniciar">Iniciar</button>
-            <button class="btn btn-outline-secondary btn-sm" @click="cargarMetricas">Ver métricas</button>
-            <button class="btn btn-success btn-sm" @click="finalizar">Finalizar</button>
+            <button type="button" class="btn btn-outline-dark btn-sm" @click="iniciar">Iniciar</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" @click="cargarMetricas">Ver métricas</button>
+            <button type="button" class="btn btn-success btn-sm" @click="finalizar">Finalizar</button>
           </div>
         </div></div>
       </div>
@@ -95,7 +95,7 @@ onMounted(cargarDetalle);
           <h2 class="h6">Registro clínico</h2>
           <div class="mb-2"><label class="form-label" for="diagnostico-resumen">Diagnóstico resumido</label><input id="diagnostico-resumen" class="form-control" v-model="formulario.diagnostico_resumen" maxlength="500" /></div>
           <div class="mb-2"><label class="form-label" for="notas-clinicas">Notas clínicas</label><textarea id="notas-clinicas" class="form-control" rows="4" v-model="formulario.notas_clinicas"></textarea></div>
-          <button class="btn btn-dark btn-sm" @click="guardarAtencion">Guardar atención</button>
+          <button type="button" class="btn btn-dark btn-sm" @click="guardarAtencion">Guardar atención</button>
         </div></div>
       </div>
 
