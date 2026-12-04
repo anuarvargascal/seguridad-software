@@ -66,10 +66,27 @@ static int leer_entero_env(const char* nombre, int defecto) {
     }
 }
 
+// Abre el archivo de log en un directorio privado del contenedor (modo 0700,
+// propiedad del usuario del robot), nunca en un directorio público como /tmp.
+// La ruta se puede sobreescribir con WORKER_LOG_PATH.
+static std::ofstream abrir_log() {
+    const char* ruta_env = std::getenv("WORKER_LOG_PATH");
+    const std::string ruta = (ruta_env && *ruta_env) ? ruta_env : "/var/log/robot/robot.log";
+
+    std::ofstream log(ruta, std::ios::app);
+    if (!log.is_open()) {
+        std::cerr << "[robot] No se pudo abrir el log en " << ruta
+                  << "; se registrará solo en la salida estándar." << std::endl;
+    }
+    return log;
+}
+
 static void registrar_log(std::ofstream& log, const std::string& texto) {
     std::cout << texto << std::endl;
-    log << texto << '\n';
-    log.flush();
+    if (log.is_open()) {
+        log << texto << '\n';
+        log.flush();
+    }
 }
 
 int main() {
@@ -90,7 +107,7 @@ int main() {
     const int approval_interval = leer_entero_env("APPROVAL_INTERVAL_SECONDS", respaldo);
     const int monitor_interval = leer_entero_env("MONITOR_INTERVAL_SECONDS", 1);
 
-    std::ofstream log("/tmp/robot.log", std::ios::app);
+    std::ofstream log = abrir_log();
     curl_global_init(CURL_GLOBAL_DEFAULT);
 
     auto proxima_aprobacion = std::chrono::steady_clock::now();

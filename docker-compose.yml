@@ -112,6 +112,8 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+      # Directorio privado para el log del robot (modo 0700, UID del worker).
+      - /var/log/robot:mode=0700,uid=10002,gid=10002
     cap_drop:
       - ALL
     security_opt:
