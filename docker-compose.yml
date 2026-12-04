@@ -16,8 +16,8 @@ services:
       # Usuario dedicado de la aplicación (sin DDL ni gestión de usuarios).
       MYSQL_USER: ${MYSQL_USER:-app}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Defina MYSQL_PASSWORD en .env}    
-    expose:
-      - "3306"
+    ports:
+      - "3306:3306"
 
     volumes:
       - db-datos:/var/lib/mysql

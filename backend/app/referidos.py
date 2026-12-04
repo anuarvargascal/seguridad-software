@@ -84,6 +84,11 @@ def verificar_token(token: str) -> int | None:
             "UPDATE perfiles SET correo_verificado_en = NOW() WHERE cuenta_id = %s AND correo_verificado_en IS NULL",
             (fila["cuenta_id"],),
         )
+
+        ejecutar(
+            "UPDATE cuentas SET estado = 'activo' WHERE id = %s AND estado = 'pendiente'",
+            (fila["cuenta_id"],),
+        )
     return int(fila["cuenta_id"])
 
 

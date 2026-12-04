@@ -65,12 +65,8 @@ def registro():
     if not rol_info or not rol_info.get("registro_publico"):
         abort(400, description="Rol inválido para registro público.")
 
-    estado = "pendiente" if rol_info.get("requiere_aprobacion") else "activo"
-    texto = (
-        "Si los datos son válidos, la cuenta quedará pendiente de aprobación. Revise su correo."
-        if estado == "pendiente"
-        else "Si los datos son válidos, la cuenta quedará creada. Revise su correo."
-    )
+    estado = "pendiente" 
+    texto = ("Si los datos son válidos, la cuenta quedará pendiente de aprobación.")
 
     if consultar_uno("SELECT id FROM cuentas WHERE email = %s", (email,)):
         correo.enviar(
@@ -176,8 +172,12 @@ def ingresar():
         "SELECT id, nombre, email, rol, estado, password_hash, sesion_version FROM cuentas WHERE email = %s",
         (email,),
     )
-    if not cuenta or not verificar_password(cuenta["password_hash"], password) or cuenta["estado"] != "activo":
-        return jsonify(error="Correo o contraseña incorrectos, o la cuenta no está habilitada."), 401
+
+    if not cuenta or cuenta["estado"] != "activo":
+            return jsonify(error="La cuenta no está habilitada."), 401
+
+    if not cuenta or not verificar_password(cuenta["password_hash"], password):
+        return jsonify(error="Correo o contraseña incorrectos."), 401
 
     session.clear()
     session.permanent = True
