@@ -21,7 +21,7 @@ EJEMPLO = RAIZ / ".env.example"
 DESTINO = RAIZ / ".env"
 
 # Variables que se generan con token_hex(32) (64 caracteres).
-SECRETOS_32 = ("SECRET_KEY", "WORKER_TOKEN")
+SECRETOS_32 = ("SECRET_KEY", "WORKER_TOKEN", "EXTERNAL_API_KEY")
 # Contraseñas de 24 caracteres con alfabeto amplio.
 PASSWORDS = (
     "MYSQL_ROOT_PASSWORD",

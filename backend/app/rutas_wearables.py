@@ -128,7 +128,7 @@ def importar_metricas(id_dispositivo: int):
                 params={"schema": tipo, "usuario": usuario["id"], "dias": dias},
             )
             if respuesta.status_code != 200:
-                abort(502, description=f"Error al importar '{tipo}' desde la API externa.")
+                abort(502, description=f"Error al importar '{tipo}' desde la API externa (HTTP {respuesta.status_code}).")
 
             campo = MAPA_CAMPOS[tipo]
             for punto in respuesta.json():
