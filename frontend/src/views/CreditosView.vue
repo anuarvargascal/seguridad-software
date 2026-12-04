@@ -106,9 +106,9 @@ onMounted(async () => {
         La transferencia queda pendiente hasta que el destinatario la confirme con el código que recibe por correo.
       </p>
       <form class="row g-2" @submit.prevent="transferir">
-        <div class="col-md-4"><input class="form-control" type="email" placeholder="Correo destino" v-model="transferencia.email_destino" required /></div>
-        <div class="col-md-3"><input class="form-control" type="number" min="1" placeholder="Monto centavos" v-model.number="transferencia.monto_centavos" required /></div>
-        <div class="col-md-3"><input class="form-control" placeholder="Descripción" v-model="transferencia.descripcion" /></div>
+        <div class="col-md-4"><label class="visually-hidden" for="transferencia-correo-destino">Correo destino</label><input id="transferencia-correo-destino" class="form-control" type="email" placeholder="Correo destino" v-model="transferencia.email_destino" required /></div>
+        <div class="col-md-3"><label class="visually-hidden" for="transferencia-monto">Monto centavos</label><input id="transferencia-monto" class="form-control" type="number" min="1" placeholder="Monto centavos" v-model.number="transferencia.monto_centavos" required /></div>
+        <div class="col-md-3"><label class="visually-hidden" for="transferencia-descripcion">Descripción</label><input id="transferencia-descripcion" class="form-control" placeholder="Descripción" v-model="transferencia.descripcion" /></div>
         <div class="col-md-2"><button class="btn btn-dark w-100">Solicitar</button></div>
       </form>
     </div></div>
@@ -116,7 +116,7 @@ onMounted(async () => {
     <div class="card shadow-sm mb-3"><div class="card-body">
       <h2 class="h6">Confirmar una transferencia recibida</h2>
       <form class="row g-2" @submit.prevent="confirmar">
-        <div class="col-md-8"><input class="form-control" placeholder="Código de confirmación recibido por correo" v-model="codigo" /></div>
+        <div class="col-md-8"><label class="visually-hidden" for="confirmar-codigo">Código de confirmación</label><input id="confirmar-codigo" class="form-control" placeholder="Código de confirmación recibido por correo" v-model="codigo" /></div>
         <div class="col-md-4"><button class="btn btn-outline-dark w-100">Confirmar</button></div>
       </form>
       <div v-if="transferencias.entrantes?.length" class="table-responsive mt-3">

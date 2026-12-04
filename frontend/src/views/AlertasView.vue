@@ -126,10 +126,10 @@ onMounted(async () => {
     <div v-if="sesion.usuario?.rol==='paciente'" class="card shadow-sm mb-3"><div class="card-body">
       <h2 class="h6">Crear alerta</h2>
       <form class="row g-2" @submit.prevent="crear">
-        <div class="col-md-3"><select class="form-select" v-model="form.metrica"><option v-for="m in metricas" :key="m" :value="m">{{ m }}</option></select></div>
-        <div class="col-md-2"><select class="form-select" v-model="form.operador"><option v-for="o in operadores" :key="o" :value="o">{{ o }}</option></select></div>
-        <div class="col-md-2"><input type="number" step="0.01" class="form-control" v-model.number="form.umbral" placeholder="Umbral" /></div>
-        <div class="col-md-3"><select class="form-select" v-model="form.profesional_id">
+        <div class="col-md-3"><label class="visually-hidden" for="alerta-metrica">Métrica</label><select id="alerta-metrica" class="form-select" v-model="form.metrica"><option v-for="m in metricas" :key="m" :value="m">{{ m }}</option></select></div>
+        <div class="col-md-2"><label class="visually-hidden" for="alerta-operador">Operador</label><select id="alerta-operador" class="form-select" v-model="form.operador"><option v-for="o in operadores" :key="o" :value="o">{{ o }}</option></select></div>
+        <div class="col-md-2"><label class="visually-hidden" for="alerta-umbral">Umbral</label><input id="alerta-umbral" type="number" step="0.01" class="form-control" v-model.number="form.umbral" placeholder="Umbral" /></div>
+        <div class="col-md-3"><label class="visually-hidden" for="alerta-profesional">Profesional</label><select id="alerta-profesional" class="form-select" v-model="form.profesional_id">
               <option value="">Sin profesional (opcional)</option>
               <option v-for="profesional in profesionales" :key="profesional.id" :value="profesional.id">
                 {{ profesional.nombre }}
@@ -164,10 +164,10 @@ onMounted(async () => {
     <div v-if="editando" class="card shadow-sm mb-3"><div class="card-body">
       <h2 class="h6">Editar alerta #{{ editando.id }}</h2>
       <div class="row g-2">
-        <div class="col-md-2"><select class="form-select" v-model="editando.operador"><option v-for="o in operadores" :key="o" :value="o">{{ o }}</option></select></div>
-        <div class="col-md-2"><input type="number" step="0.01" class="form-control" v-model.number="editando.umbral" /></div>
-        <div class="col-md-2"><select class="form-select" v-model.number="editando.activa"><option :value="1">Activa</option><option :value="0">Inactiva</option></select></div>
-        <div class="col-md-3"><input class="form-control" v-model="editando.profesional_id" placeholder="ID profesional" /></div>
+        <div class="col-md-2"><label class="visually-hidden" for="editar-alerta-operador">Operador</label><select id="editar-alerta-operador" class="form-select" v-model="editando.operador"><option v-for="o in operadores" :key="o" :value="o">{{ o }}</option></select></div>
+        <div class="col-md-2"><label class="visually-hidden" for="editar-alerta-umbral">Umbral</label><input id="editar-alerta-umbral" type="number" step="0.01" class="form-control" v-model.number="editando.umbral" /></div>
+        <div class="col-md-2"><label class="visually-hidden" for="editar-alerta-activa">Estado</label><select id="editar-alerta-activa" class="form-select" v-model.number="editando.activa"><option :value="1">Activa</option><option :value="0">Inactiva</option></select></div>
+        <div class="col-md-3"><label class="visually-hidden" for="editar-alerta-profesional">ID profesional</label><input id="editar-alerta-profesional" class="form-control" v-model="editando.profesional_id" placeholder="ID profesional" /></div>
         <div class="col-md-3 d-flex gap-2"><button class="btn btn-dark btn-sm" @click="guardarEdicion(editando)">Guardar</button><button class="btn btn-outline-secondary btn-sm" @click="editando=null">Cancelar</button></div>
       </div>
     </div></div>

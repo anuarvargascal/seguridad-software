@@ -67,7 +67,8 @@ onMounted(buscar);
 
     <form class="row g-2 mb-3" @submit.prevent="buscar">
       <div class="col-md-8 col-lg-6">
-        <input v-model="termino" class="form-control" placeholder="Buscar por nombre" />
+        <label class="visually-hidden" for="directorio-termino">Buscar por nombre</label>
+        <input id="directorio-termino" v-model="termino" class="form-control" placeholder="Buscar por nombre" />
       </div>
       <div class="col-md-auto">
         <button class="btn btn-dark">Buscar</button>

@@ -98,10 +98,10 @@ onMounted(cargar);
         <div class="card shadow-sm"><div class="card-body">
           <h2 class="h6">Datos personales</h2>
           <form class="row g-3" @submit.prevent="guardar">
-            <div class="col-md-6"><label class="form-label">Correo</label><input class="form-control" :value="usuario.email" disabled /></div>
-            <div class="col-md-6"><label class="form-label">Rol</label><input class="form-control" :value="usuario.rol" disabled /></div>
-            <div class="col-md-6"><label class="form-label">Nombre</label><input class="form-control" v-model="formulario.nombre" required /></div>
-            <div class="col-md-6"><label class="form-label">Fecha de nacimiento</label><input class="form-control" type="date" v-model="formulario.fecha_nacimiento" required /></div>
+            <div class="col-md-6"><label class="form-label" for="perfil-correo">Correo</label><input id="perfil-correo" class="form-control" :value="usuario.email" disabled /></div>
+            <div class="col-md-6"><label class="form-label" for="perfil-rol">Rol</label><input id="perfil-rol" class="form-control" :value="usuario.rol" disabled /></div>
+            <div class="col-md-6"><label class="form-label" for="perfil-nombre">Nombre</label><input id="perfil-nombre" class="form-control" v-model="formulario.nombre" required /></div>
+            <div class="col-md-6"><label class="form-label" for="perfil-fecha-nacimiento">Fecha de nacimiento</label><input id="perfil-fecha-nacimiento" class="form-control" type="date" v-model="formulario.fecha_nacimiento" required /></div>
             <div class="col-12"><button class="btn btn-dark">Guardar cambios</button></div>
           </form>
         </div></div>
@@ -119,7 +119,7 @@ onMounted(cargar);
         </div></div>
         <div class="card shadow-sm"><div class="card-body">
           <h2 class="h6">Canjear puntos por premium</h2>
-          <div class="input-group"><input type="number" min="1" class="form-control" v-model.number="meses" /><button class="btn btn-outline-dark" @click="canjear">Canjear</button></div>
+          <div class="input-group"><label class="visually-hidden" for="canje-meses">Meses de premium</label><input id="canje-meses" type="number" min="1" class="form-control" v-model.number="meses" /><button class="btn btn-outline-dark" @click="canjear">Canjear</button></div>
         </div></div>
       </div>
 

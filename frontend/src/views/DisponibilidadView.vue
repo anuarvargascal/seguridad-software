@@ -52,9 +52,9 @@ onMounted(cargar);
     <div class="card shadow-sm mb-3"><div class="card-body">
       <h2 class="h6">Publicar espacio</h2>
       <form class="row g-2" @submit.prevent="crear">
-        <div class="col-md-4"><label class="form-label">Inicio</label><input type="datetime-local" class="form-control" v-model="formulario.inicio" required /></div>
-        <div class="col-md-4"><label class="form-label">Fin</label><input type="datetime-local" class="form-control" v-model="formulario.fin" required /></div>
-        <div class="col-md-2"><label class="form-label">Costo centavos</label><input type="number" min="0" class="form-control" v-model.number="formulario.costo_centavos" /></div>
+        <div class="col-md-4"><label class="form-label" for="disponibilidad-inicio">Inicio</label><input id="disponibilidad-inicio" type="datetime-local" class="form-control" v-model="formulario.inicio" required /></div>
+        <div class="col-md-4"><label class="form-label" for="disponibilidad-fin">Fin</label><input id="disponibilidad-fin" type="datetime-local" class="form-control" v-model="formulario.fin" required /></div>
+        <div class="col-md-2"><label class="form-label" for="disponibilidad-costo">Costo centavos</label><input id="disponibilidad-costo" type="number" min="0" class="form-control" v-model.number="formulario.costo_centavos" /></div>
         <div class="col-md-2 d-flex align-items-end"><button class="btn btn-dark w-100">Publicar</button></div>
       </form>
     </div></div>

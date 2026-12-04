@@ -24,6 +24,12 @@ cp .env.example .env              # Windows PowerShell: Copy-Item .env.example .
 
 Verifique que `CASO` en `.env` coincida con el caso del `ENTREGA.md` del grupo. Las credenciales del administrador y de las cuentas de prueba están en `.env`, y los correos de las cuentas de prueba en el `ENTREGA.md` del grupo.
 
+## 2.1 Generar los secretos aleatorios. El script los escribe en `.env` sin imprimirlos y sin versionarlos:
+
+   ```bash
+   python scripts/generar_secretos.py
+   ```
+
 ## 3. Levantar la aplicación
 
 ```bash
@@ -47,6 +53,10 @@ docker compose up --build
 ```
 
 Esto borra la base de datos y vuelve a crear las cuentas de prueba.
+
+## Solución de incidencias
+
+- [Recuperación de secretos y credenciales Docker](RECUPERACION_SECRETOS_DOCKER.md)
 
 ## 5. Reglas de la actividad
 

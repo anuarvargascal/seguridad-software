@@ -72,20 +72,24 @@ onMounted(cargar);
     <div class="card shadow-sm mb-3"><div class="card-body">
       <h2 class="h6">Vincular dispositivo</h2>
       <form class="row g-2" @submit.prevent="vincular">
-        <div class="col-md-3"><input class="form-control" placeholder="Nombre" v-model="formulario.nombre" /></div>
-        <div class="col-md-3"><input class="form-control" placeholder="Fabricante" v-model="formulario.fabricante" /></div>
-        <div class="col-md-2"><input class="form-control" placeholder="Modelo" v-model="formulario.modelo" /></div>
-        <div class="col-md-2"><input class="form-control" placeholder="Identificador" v-model="formulario.identificador" /></div>
+        <div class="col-md-3"><label class="visually-hidden" for="wearable-nombre">Nombre</label><input id="wearable-nombre" class="form-control" placeholder="Nombre" v-model="formulario.nombre" /></div>
+        <div class="col-md-3"><label class="visually-hidden" for="wearable-fabricante">Fabricante</label><input id="wearable-fabricante" class="form-control" placeholder="Fabricante" v-model="formulario.fabricante" /></div>
+        <div class="col-md-2"><label class="visually-hidden" for="wearable-modelo">Modelo</label><input id="wearable-modelo" class="form-control" placeholder="Modelo" v-model="formulario.modelo" /></div>
+        <div class="col-md-2"><label class="visually-hidden" for="wearable-identificador">Identificador</label><input id="wearable-identificador" class="form-control" placeholder="Identificador" v-model="formulario.identificador" /></div>
         <div class="col-md-2"><button class="btn btn-dark w-100">Vincular</button></div>
       </form>
     </div></div>
 
     <div class="card shadow-sm mb-3"><div class="card-body">
       <h2 class="h6">Dispositivos</h2>
+      <div class="mb-2" style="max-width: 220px">
+        <label class="form-label" for="importar-dias">Días a importar</label>
+        <input id="importar-dias" type="number" min="1" class="form-control form-control-sm" v-model.number="dias" />
+      </div>
       <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Nombre</th><th>Estado</th><th>ID</th><th>Importar</th><th>Acción</th></tr></thead><tbody>
         <tr v-for="d in dispositivos" :key="d.id">
           <td>{{ d.nombre }} ({{ d.fabricante }} {{ d.modelo }})</td><td>{{ d.estado }}</td><td>{{ d.identificador }}</td>
-          <td><div class="input-group input-group-sm" style="max-width:170px"><input type="number" min="1" class="form-control" v-model.number="dias" /><button class="btn btn-outline-dark" @click="importar(d.id)">Importar</button></div></td>
+          <td><button class="btn btn-outline-dark btn-sm" @click="importar(d.id)">Importar</button></td>
           <td><button class="btn btn-outline-danger btn-sm" @click="desvincular(d.id)">Desvincular</button></td>
         </tr>
         <tr v-if="dispositivos.length===0"><td colspan="5" class="text-secondary">No hay dispositivos.</td></tr>

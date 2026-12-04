@@ -53,7 +53,7 @@ onMounted(() => {
         <div v-if="estado === 'sin-token' || estado === 'error'">
           <p class="text-secondary">Si el enlace venció o no lo recibió, solicite uno nuevo.</p>
           <form class="row g-2" @submit.prevent="reenviar">
-            <div class="col-8"><input class="form-control" type="email" placeholder="Correo de la cuenta" v-model="email" required /></div>
+            <div class="col-8"><label class="visually-hidden" for="verificacion-email">Correo de la cuenta</label><input id="verificacion-email" class="form-control" type="email" placeholder="Correo de la cuenta" v-model="email" required /></div>
             <div class="col-4"><button class="btn btn-dark w-100">Reenviar</button></div>
           </form>
         </div>

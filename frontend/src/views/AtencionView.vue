@@ -93,8 +93,8 @@ onMounted(cargarDetalle);
       <div class="col-lg-7">
         <div class="card shadow-sm"><div class="card-body">
           <h2 class="h6">Registro clínico</h2>
-          <div class="mb-2"><label class="form-label">Diagnóstico resumido</label><input class="form-control" v-model="formulario.diagnostico_resumen" maxlength="500" /></div>
-          <div class="mb-2"><label class="form-label">Notas clínicas</label><textarea class="form-control" rows="4" v-model="formulario.notas_clinicas"></textarea></div>
+          <div class="mb-2"><label class="form-label" for="diagnostico-resumen">Diagnóstico resumido</label><input id="diagnostico-resumen" class="form-control" v-model="formulario.diagnostico_resumen" maxlength="500" /></div>
+          <div class="mb-2"><label class="form-label" for="notas-clinicas">Notas clínicas</label><textarea id="notas-clinicas" class="form-control" rows="4" v-model="formulario.notas_clinicas"></textarea></div>
           <button class="btn btn-dark btn-sm" @click="guardarAtencion">Guardar atención</button>
         </div></div>
       </div>

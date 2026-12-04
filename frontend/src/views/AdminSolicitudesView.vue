@@ -65,7 +65,8 @@ onMounted(cargar);
   <section>
     <h1 class="h4 mb-3">Solicitudes de profesionales</h1>
     <div class="d-flex flex-wrap gap-2 mb-3">
-      <select class="form-select" style="max-width: 220px" v-model="estado" @change="cargar">
+      <label class="visually-hidden" for="filtro-estado">Filtrar por estado</label>
+      <select id="filtro-estado" class="form-select" style="max-width: 220px" v-model="estado" @change="cargar">
         <option value="pendiente">Pendientes</option><option value="aprobada">Aprobadas</option><option value="rechazada">Rechazadas</option><option value="todas">Todas</option>
       </select>
       <button class="btn btn-outline-dark" @click="cargar">Actualizar</button>
@@ -93,7 +94,8 @@ onMounted(cargar);
 
     <div v-if="objetivoRechazo" class="card shadow-sm mt-3"><div class="card-body">
       <h2 class="h6">Rechazar solicitud #{{ objetivoRechazo }}</h2>
-      <textarea class="form-control mb-2" rows="2" v-model="motivo" placeholder="Motivo del rechazo"></textarea>
+      <label class="visually-hidden" for="motivo-rechazo">Motivo del rechazo</label>
+      <textarea id="motivo-rechazo" class="form-control mb-2" rows="2" v-model="motivo" placeholder="Motivo del rechazo"></textarea>
       <div class="d-flex gap-2"><button class="btn btn-danger btn-sm" @click="rechazar">Confirmar rechazo</button><button class="btn btn-outline-secondary btn-sm" @click="objetivoRechazo=null">Cancelar</button></div>
     </div></div>
 
