@@ -10,12 +10,14 @@ bp = Blueprint("general", __name__, url_prefix="/api")
 
 @bp.get("/salud")
 def salud():
+    """Healthcheck: confirma que la base responde. Exento de rate limit."""
     consultar_uno("SELECT 1 AS ok")
     return jsonify(estado="ok")
 
 
 @bp.get("/config")
 def config_publica():
+    """Caso activo y roles con su descripción, sin datos sensibles."""
     caso = current_app.config["CASO"]
     return jsonify(
         caso=caso["clave"],

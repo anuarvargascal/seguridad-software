@@ -23,6 +23,12 @@ from .config import cargar_configuracion
 
 
 def create_app() -> Flask:
+    """Construye la aplicación: configuración, blueprints, auditoría y límites.
+
+    El orden importa: la configuración se carga antes de registrar nada porque
+    valida los secretos y falla en el arranque si no cumplen; la auditoría y el
+    limitador se inician al final para que sus hooks cubran todas las rutas.
+    """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     app = Flask(__name__)

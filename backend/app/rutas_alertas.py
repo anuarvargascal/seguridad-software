@@ -1,4 +1,11 @@
-"""Módulo de alertas configurables."""
+"""Módulo de alertas configurables.
+
+Una alerta pertenece a un paciente y vigila una métrica con un operador y un
+umbral. El paciente puede autorizar a un profesional activo para que la vea; el
+robot evalúa las alertas activas y registra un evento por lectura que dispare.
+
+Autorizar y revocar son idempotentes: repetir la operación responde 200.
+"""
 from __future__ import annotations
 
 from flask import Blueprint, abort, jsonify, request
@@ -12,6 +19,7 @@ bp = Blueprint("alertas", __name__, url_prefix="/api")
 
 
 def _validar_alerta(datos: dict):
+    """Valida métrica, operador y umbral. Aborta con 400 si algo no cuadra."""
     metrica = str(datos.get("metrica", "")).strip()
     operador = str(datos.get("operador", "")).strip()
     umbral = decimal(datos.get("umbral", 0), "umbral")
@@ -38,6 +46,7 @@ def _profesional_valido(profesional_id):
 @bp.get("/alertas")
 @login_requerido
 def listar_alertas():
+    """Alertas del paciente, o las autorizadas si quien consulta es profesional."""
     usuario = usuario_actual()
     if usuario["rol"] == "paciente":
         filas = consultar("SELECT * FROM alertas WHERE paciente_id = %s ORDER BY actualizado_en DESC", (usuario["id"],))
@@ -61,6 +70,7 @@ def listar_alertas():
 @login_requerido
 @rol_requerido("paciente")
 def crear_alerta():
+    """Crea una alerta del paciente con su profesional opcional ya validado."""
     usuario = usuario_actual()
     datos = request.get_json(silent=True) or {}
     metrica, operador, umbral = _validar_alerta(datos)
@@ -90,6 +100,11 @@ def crear_alerta():
 @login_requerido
 @rol_requerido("paciente")
 def actualizar_alerta(id_alerta: int):
+    """Actualiza operador, umbral, estado y profesional de una alerta propia.
+
+    Si se quita el profesional, la autorización vuelve a 0 en la misma
+    sentencia.
+    """
     usuario = usuario_actual()
     alerta = consultar_uno("SELECT * FROM alertas WHERE id = %s", (id_alerta,))
     if not alerta or alerta["paciente_id"] != usuario["id"]:
@@ -130,6 +145,7 @@ def actualizar_alerta(id_alerta: int):
 @login_requerido
 @rol_requerido("paciente")
 def eliminar_alerta(id_alerta: int):
+    """Elimina una alerta propia. El 404 se decide por las filas borradas."""
     usuario = usuario_actual()
     anterior = consultar_uno("SELECT * FROM alertas WHERE id = %s AND paciente_id = %s", (id_alerta, usuario["id"]))
     filas = ejecutar("DELETE FROM alertas WHERE id = %s AND paciente_id = %s", (id_alerta, usuario["id"]))
@@ -149,6 +165,12 @@ def eliminar_alerta(id_alerta: int):
 @login_requerido
 @rol_requerido("paciente")
 def autorizar_profesional(id_alerta: int):
+    """Autoriza a un profesional activo para ver la alerta.
+
+    La existencia se decide con el ``SELECT`` previo, no con ``rowcount``: si la
+    alerta ya estaba autorizada para ese profesional el ``UPDATE`` afecta 0
+    filas y la operación sigue siendo válida.
+    """
     usuario = usuario_actual()
     datos = request.get_json(silent=True) or {}
     profesional_id = entero(datos.get("profesional_id", 0), "profesional_id")
@@ -184,6 +206,7 @@ def autorizar_profesional(id_alerta: int):
 @login_requerido
 @rol_requerido("paciente")
 def revocar_profesional(id_alerta: int):
+    """Retira la autorización. Igual que autorizar, es idempotente."""
     usuario = usuario_actual()
     anterior = consultar_uno("SELECT * FROM alertas WHERE id = %s AND paciente_id = %s", (id_alerta, usuario["id"]))
     if not anterior:
@@ -211,6 +234,7 @@ def revocar_profesional(id_alerta: int):
 @bp.get("/alertas/eventos")
 @login_requerido
 def eventos_alertas():
+    """Eventos disparados que puede ver el usuario según su rol."""
     usuario = usuario_actual()
     if usuario["rol"] == "paciente":
         filas = consultar(

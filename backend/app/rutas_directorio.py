@@ -1,4 +1,9 @@
-"""Directorio público de profesionales activos."""
+"""Directorio público de profesionales activos.
+
+Solo aparecen las cuentas con rol ``profesional``, estado ``activo`` y una
+solicitud ``aprobada``. La disponibilidad que se cuenta y se muestra es la
+futura y todavía ``disponible``.
+"""
 from flask import Blueprint, jsonify, request
 
 from .seguridad import login_requerido
@@ -10,6 +15,10 @@ bp = Blueprint("directorio", __name__, url_prefix="/api")
 @bp.get("/directorio")
 @login_requerido
 def directorio():
+    """Busca profesionales por nombre (``?q=``) con su disponibilidad futura.
+
+    Devuelve cuántos espacios libres tiene cada uno y el costo más bajo.
+    """
     termino = f"%{request.args.get('q', '').strip()}%"
     filas = consultar(
         """
@@ -36,6 +45,7 @@ def directorio():
 @bp.get("/profesionales/<int:id_profesional>/disponibilidad")
 @login_requerido
 def disponibilidad_profesional(id_profesional: int):
+    """Espacios futuros y disponibles de un profesional, ordenados por inicio."""
     filas = consultar(
         """
         SELECT id, profesional_id, inicio, fin, costo_centavos, modalidad, estado

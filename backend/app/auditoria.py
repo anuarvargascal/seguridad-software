@@ -95,6 +95,7 @@ LISTA_BLANCA_POR_RECURSO: dict[str, set[str]] = {
 
 
 def _resultado_por_status(status_code: int) -> str:
+    """Traduce el código HTTP a ``EXITOSO``, ``DENEGADO`` o ``FALLIDO``."""
     if status_code in MAPA_RESULTADO_HTTP:
         return MAPA_RESULTADO_HTTP[status_code]
     if status_code >= 500:
@@ -139,6 +140,7 @@ def _resolver_actor() -> dict:
 
 
 def _json_default(valor: Any):
+    """Serializa fechas, ``Decimal`` y bytes para el ``JSON`` de la auditoría."""
     if isinstance(valor, (datetime, date)):
         return valor.isoformat()
     if isinstance(valor, Decimal):
@@ -149,6 +151,10 @@ def _json_default(valor: Any):
 
 
 def _filtrar_lista_blanca(recurso_tipo: str, valor: Any) -> Any:
+    """Deja solo los campos permitidos para ese tipo de recurso.
+
+    Si el recurso no tiene lista blanca definida, devuelve el valor intacto.
+    """
     if not isinstance(valor, dict):
         return valor
     permitidos = LISTA_BLANCA_POR_RECURSO.get(recurso_tipo)
@@ -158,6 +164,11 @@ def _filtrar_lista_blanca(recurso_tipo: str, valor: Any) -> Any:
 
 
 def _sanear(valor: Any) -> Any:
+    """Redacta secretos y excluye contenido clínico, en profundidad.
+
+    Recorre diccionarios y listas anidadas comparando las claves en minúsculas
+    contra ``CAMPOS_SECRETOS`` y ``CAMPOS_CLINICOS``.
+    """
     if isinstance(valor, dict):
         saneado = {}
         for k, v in valor.items():
@@ -176,12 +187,14 @@ def _sanear(valor: Any) -> Any:
 
 
 def _serializar_json(valor: Any) -> str | None:
+    """Convierte a JSON de texto, o ``None`` si el valor es ``None``."""
     if valor is None:
         return None
     return json.dumps(valor, ensure_ascii=False, default=_json_default)
 
 
 def contexto_actual() -> dict:
+    """Contexto de auditoría de la petición en curso (actor, IP, ``request_id``)."""
     return g.get("audit_ctx", {})
 
 
@@ -244,6 +257,7 @@ def registrar_evento(
 
 
 def registrar_lectura_clinica(*, recurso_tipo: str, recurso_id: str | int | None, resultado: str = "EXITOSO") -> None:
+    """Registra el acceso a datos clínicos de un paciente."""
     registrar_evento(
         accion="READ",
         recurso_tipo=recurso_tipo,
@@ -255,6 +269,7 @@ def registrar_lectura_clinica(*, recurso_tipo: str, recurso_id: str | int | None
 
 
 def registrar_descarga(*, recurso_tipo: str, recurso_id: str | int | None, resultado: str = "EXITOSO") -> None:
+    """Registra la descarga de un archivo asociado a un recurso."""
     registrar_evento(
         accion="DOWNLOAD",
         recurso_tipo=recurso_tipo,
@@ -273,6 +288,7 @@ def registrar_cambio(
     valor_posterior: Any,
     resultado: str = "EXITOSO",
 ) -> None:
+    """Registra un alta, edición o baja con el antes y el después."""
     registrar_evento(
         accion="CHANGE",
         recurso_tipo=recurso_tipo,
@@ -284,6 +300,7 @@ def registrar_cambio(
 
 
 def _preparar_contexto_inicial() -> None:
+    """Arma el contexto del evento: actor, IP, ``request_id`` y ``user_agent``."""
     actor = _resolver_actor()
     request_id = request.headers.get("X-Request-Id") or str(uuid.uuid4())
     user_agent = (request.headers.get("User-Agent") or "")[:255]
@@ -302,6 +319,7 @@ def _preparar_contexto_inicial() -> None:
 
 
 def _resolver_resultado_final(status_code: int | None, error: Exception | None) -> str:
+    """Resultado del evento: por código HTTP si lo hay, si no por la excepción."""
     if status_code is not None:
         return _resultado_por_status(status_code)
     if error is not None:

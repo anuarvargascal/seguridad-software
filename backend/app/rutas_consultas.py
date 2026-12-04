@@ -1,4 +1,10 @@
-"""Disponibilidad y flujo de consultas."""
+"""Disponibilidad y flujo de consultas.
+
+El contenido clínico (``diagnostico_resumen`` y ``notas_clinicas``) solo se
+selecciona para el paciente y el profesional de la consulta; el administrador
+recibe únicamente metadatos. Las métricas del paciente solo se entregan al
+profesional cuando el paciente dio su consentimiento.
+"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -24,6 +30,7 @@ CAMPOS_CLINICOS = ("diagnostico_resumen", "notas_clinicas")
 
 
 def _columnas_consulta(incluir_clinico: bool) -> str:
+    """Proyección de columnas: agrega las clínicas solo si se piden."""
     columnas = COLUMNAS_METADATA
     if incluir_clinico:
         columnas = f"{columnas}, {COLUMNAS_CLINICAS}"
@@ -38,6 +45,7 @@ def _serializar_consulta(consulta: dict, rol: str) -> dict:
 
 
 def _parse_datetime(valor: str, campo: str) -> datetime:
+    """Convierte ISO-8601 a fecha. Aborta con 400 si el formato no sirve."""
     try:
         return datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
     except ValueError:
@@ -45,6 +53,11 @@ def _parse_datetime(valor: str, campo: str) -> datetime:
 
 
 def _consulta_visible(id_consulta: int, usuario: dict) -> dict:
+    """Consulta que el usuario puede ver, o 404/403 si no le corresponde.
+
+    El administrador la recibe sin campos clínicos; el paciente y el
+    profesional solo si participan en ella.
+    """
     columnas = _columnas_consulta(usuario["rol"] != "admin")
     consulta = consultar_uno(
         f"""
@@ -68,6 +81,7 @@ def _consulta_visible(id_consulta: int, usuario: dict) -> dict:
 @bp.get("/disponibilidad")
 @login_requerido
 def listar_disponibilidad():
+    """Espacios del profesional, o la disponibilidad pública si es paciente."""
     usuario = usuario_actual()
     if usuario["rol"] == "profesional":
         filas = consultar(
@@ -98,6 +112,7 @@ def listar_disponibilidad():
 @login_requerido
 @rol_requerido("profesional")
 def crear_disponibilidad():
+    """Publica un espacio de atención con inicio, fin y costo validados."""
     usuario = usuario_actual()
     datos = request.get_json(silent=True) or {}
     inicio = _parse_datetime(datos.get("inicio", ""), "inicio")
@@ -141,6 +156,7 @@ def crear_disponibilidad():
 @login_requerido
 @rol_requerido("profesional")
 def eliminar_disponibilidad(id_disponibilidad: int):
+    """Elimina un espacio propio que siga ``disponible``."""
     usuario = usuario_actual()
     filas = ejecutar(
         """
@@ -158,6 +174,11 @@ def eliminar_disponibilidad(id_disponibilidad: int):
 @login_requerido
 @rol_requerido("paciente")
 def reservar_consulta():
+    """Reserva un espacio disponible y descuenta el costo del saldo del paciente.
+
+    El espacio se marca ``reservado`` en la misma transacción para que dos
+    reservas simultáneas no tomen el mismo horario.
+    """
     usuario = usuario_actual()
     datos = request.get_json(silent=True) or {}
     disponibilidad_id = entero(datos.get("disponibilidad_id", 0), "disponibilidad_id")
@@ -214,6 +235,7 @@ def reservar_consulta():
 @bp.get("/consultas")
 @login_requerido
 def historial_consultas():
+    """Consultas del usuario según su rol, sin campos clínicos para el admin."""
     usuario = usuario_actual()
     if usuario["rol"] == "admin":
         filas = consultar(
@@ -258,6 +280,7 @@ def historial_consultas():
 @bp.get("/consultas/<int:id_consulta>")
 @login_requerido
 def detalle_consulta(id_consulta: int):
+    """Detalle de una consulta visible para el usuario."""
     usuario = usuario_actual()
     consulta = _consulta_visible(id_consulta, usuario)
     auditoria.registrar_lectura_clinica(recurso_tipo="consulta", recurso_id=id_consulta, resultado="EXITOSO")
@@ -268,6 +291,7 @@ def detalle_consulta(id_consulta: int):
 @login_requerido
 @rol_requerido("paciente")
 def consentimiento_metricas(id_consulta: int):
+    """El paciente autoriza o retira el acceso del profesional a sus métricas."""
     usuario = usuario_actual()
     consulta = _consulta_visible(id_consulta, usuario)
     if consulta["paciente_id"] != usuario["id"]:
@@ -319,6 +343,7 @@ def consentimiento_metricas(id_consulta: int):
 @login_requerido
 @rol_requerido("profesional")
 def metricas_consulta(id_consulta: int):
+    """Métricas del paciente para el profesional, solo con consentimiento vigente."""
     usuario = usuario_actual()
     consulta = _consulta_visible(id_consulta, usuario)
     if consulta["profesional_id"] != usuario["id"]:
@@ -352,6 +377,7 @@ def metricas_consulta(id_consulta: int):
 @login_requerido
 @rol_requerido("profesional")
 def iniciar_consulta(id_consulta: int):
+    """Marca la consulta como ``en_curso`` y registra la hora de inicio."""
     usuario = usuario_actual()
     consulta = _consulta_visible(id_consulta, usuario)
     if consulta["profesional_id"] != usuario["id"]:
@@ -369,6 +395,7 @@ def iniciar_consulta(id_consulta: int):
 @login_requerido
 @rol_requerido("profesional")
 def actualizar_atencion(id_consulta: int):
+    """Guarda diagnóstico y notas clínicas de la consulta en curso."""
     usuario = usuario_actual()
     consulta = _consulta_visible(id_consulta, usuario)
     if consulta["profesional_id"] != usuario["id"]:
@@ -390,6 +417,7 @@ def actualizar_atencion(id_consulta: int):
 @login_requerido
 @rol_requerido("profesional")
 def finalizar_consulta(id_consulta: int):
+    """Cierra la consulta y libera el espacio como ``atendido``."""
     usuario = usuario_actual()
     consulta = _consulta_visible(id_consulta, usuario)
     if consulta["profesional_id"] != usuario["id"]:

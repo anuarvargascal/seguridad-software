@@ -93,13 +93,20 @@ def parametros_db() -> dict:
 
 
 def _lista_origenes(texto: str) -> list[str]:
+    """Convierte ``"a, b"`` en ``["a", "b"]`` descartando vacíos."""
     return [origen.strip() for origen in texto.split(",") if origen.strip()]
 
 def _booleano(texto: str) -> bool:
+    """Interpreta ``1``, ``true``, ``si``, ``sí``, ``yes`` y ``on`` como verdadero."""
     return str(texto).strip().lower() in ("1", "true", "si", "sí", "yes", "on")
 
 
 def cargar_configuracion() -> dict:
+    """Arma el diccionario de configuración de Flask desde el entorno.
+
+    Valida ``SECRET_KEY``, ``WORKER_TOKEN`` y los parámetros de la base antes de
+    devolver nada, de modo que un secreto ausente o de ejemplo impida arrancar.
+    """
     caso = cargar_caso()
     url_externa = os.environ.get("EXTERNAL_API_BASE_URL", "").strip() or caso["api_externa"]["url_simulador"]
 

@@ -1,4 +1,10 @@
-"""Panel y operaciones administrativas."""
+"""Panel y operaciones administrativas.
+
+Todas las vistas exigen rol ``admin`` salvo la consulta de auditoría, que también
+admite ``auditor``. Aprobar y rechazar son idempotentes: repetir la operación
+devuelve 200 con un mensaje en lugar de fallar, y ambas dejan rastro en la
+auditoría y notifican al solicitante una sola vez.
+"""
 from flask import Blueprint, abort, jsonify, request, send_file
 
 from . import auditoria, correo
@@ -9,6 +15,7 @@ bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 
 
 def _solicitud_por_id(id_solicitud: int) -> dict:
+    """Solicitud con los datos de la cuenta y su tarjeta, o 404 si no existe."""
     solicitud = consultar_uno(
         """
         SELECT s.id, s.cuenta_id, s.estado, s.origen, s.motivo, c.nombre, c.email,
@@ -28,6 +35,7 @@ def _solicitud_por_id(id_solicitud: int) -> dict:
 @bp.get("/solicitudes")
 @rol_requerido("admin")
 def listar_solicitudes():
+    """Lista solicitudes filtradas por ``?estado=`` (por defecto ``pendiente``)."""
     estado = request.args.get("estado", "pendiente")
     estados_validos = {"pendiente", "aprobada", "rechazada", "todas"}
     if estado not in estados_validos:
@@ -61,6 +69,7 @@ def listar_solicitudes():
 @bp.get("/solicitudes/<int:id_solicitud>/tarjeta")
 @rol_requerido("admin")
 def tarjeta_solicitud(id_solicitud: int):
+    """Entrega la tarjeta profesional adjunta y registra la descarga."""
     solicitud = _solicitud_por_id(id_solicitud)
     if not solicitud["tarjeta_ruta"]:
         abort(404, description="No hay tarjeta cargada para esta solicitud.")
@@ -71,6 +80,11 @@ def tarjeta_solicitud(id_solicitud: int):
 @bp.post("/solicitudes/<int:id_solicitud>/aprobar")
 @rol_requerido("admin")
 def aprobar_solicitud(id_solicitud: int):
+    """Aprueba la solicitud, activa la cuenta y notifica al solicitante.
+
+    La solicitud, la cuenta y el perfil se actualizan en una sola transacción.
+    Si ya estaba aprobada responde 200 sin volver a escribir.
+    """
     admin = usuario_actual()
     solicitud = _solicitud_por_id(id_solicitud)
     anterior = {
@@ -137,6 +151,10 @@ def aprobar_solicitud(id_solicitud: int):
 @bp.post("/solicitudes/<int:id_solicitud>/rechazar")
 @rol_requerido("admin")
 def rechazar_solicitud(id_solicitud: int):
+    """Rechaza la solicitud con un motivo obligatorio y notifica al solicitante.
+
+    Si ya estaba rechazada responde 200 sin volver a escribir.
+    """
     admin = usuario_actual()
     solicitud = _solicitud_por_id(id_solicitud)
     anterior = {
@@ -200,6 +218,7 @@ def rechazar_solicitud(id_solicitud: int):
 @bp.get("/resumen")
 @rol_requerido("admin")
 def resumen_admin():
+    """Cuenta las solicitudes por estado para el panel de administración."""
     totales = consultar(
         """
         SELECT
@@ -215,6 +234,12 @@ def resumen_admin():
 @bp.get("/auditoria")
 @rol_requerido("admin", "auditor")
 def consultar_auditoria():
+    """Consulta paginada de la auditoría con filtros opcionales.
+
+    Acepta ``pagina``, ``por_pagina`` (máximo 200), ``actor_id``, ``accion``,
+    ``recurso_tipo``, ``resultado``, ``desde`` y ``hasta``. Los filtros se
+    arman como parámetros, nunca interpolando valores en el SQL.
+    """
     auditoria.exigir_acceso_auditoria()
 
     pagina = max(int(request.args.get("pagina", 1)), 1)

@@ -1,4 +1,11 @@
-"""Validación y guardado seguro de imágenes."""
+"""Validación y guardado seguro de imágenes.
+
+El archivo nunca se escribe con el nombre que envía el cliente:
+- se valida el contenido real con Pillow (``verify``), no la extensión,
+- solo se aceptan PNG, JPEG y WEBP,
+- se respeta ``IMAGEN_MAX_BYTES``,
+- se guarda con un nombre aleatorio en ``TARJETAS_DIR`` y permisos ``0640``.
+"""
 from __future__ import annotations
 
 import io
@@ -18,6 +25,11 @@ MIMES_PERMITIDOS = {
 
 
 def guardar_tarjeta(archivo) -> dict:
+    """Valida y guarda la tarjeta profesional.
+
+    Devuelve ``ruta``, ``nombre_original`` y ``mime``. Aborta con 400 si el
+    archivo falta, está vacío, excede el límite o no es una imagen permitida.
+    """
     if not archivo:
         abort(400, description="La tarjeta profesional es obligatoria.")
 

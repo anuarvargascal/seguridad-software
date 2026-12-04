@@ -14,6 +14,11 @@ bp = Blueprint("perfil", __name__, url_prefix="/api")
 @bp.get("/perfil")
 @login_requerido
 def ver_perfil():
+    """Perfil, saldo y datos de la cuenta de la sesión.
+
+    Antes de leer libera la retención de puntos vencida y registra la lectura
+    como acceso a datos personales.
+    """
     usuario = usuario_actual()
     referidos.liberar_retencion(usuario["id"])
     perfil = consultar_uno(
@@ -33,6 +38,11 @@ def ver_perfil():
 @bp.put("/perfil")
 @login_requerido
 def actualizar_perfil():
+    """Actualiza solo ``nombre`` y ``fecha_nacimiento``.
+
+    Cualquier otro campo del cuerpo se ignora; si no queda ninguno permitido
+    responde 400.
+    """
     from flask import request
 
     usuario = usuario_actual()
@@ -54,6 +64,7 @@ def actualizar_perfil():
 @bp.get("/perfil/tarjeta")
 @login_requerido
 def ver_tarjeta_propia():
+    """Entrega la tarjeta profesional del usuario y registra la descarga."""
     usuario = usuario_actual()
     perfil = consultar_uno(
         "SELECT tarjeta_ruta, tarjeta_mime FROM perfiles WHERE cuenta_id = %s",
@@ -68,6 +79,7 @@ def ver_tarjeta_propia():
 @bp.get("/perfil/referidos")
 @login_requerido
 def listar_referidos():
+    """Cuentas referidas por el usuario, con los puntos otorgados a cada una."""
     usuario = usuario_actual()
     filas = consultar(
         """
@@ -85,6 +97,12 @@ def listar_referidos():
 @bp.post("/perfil/canjear-premium")
 @login_requerido
 def canjear_premium():
+    """Canjea puntos por meses premium.
+
+    Solo cuentan los puntos disponibles (``puntos`` menos ``puntos_retenidos``).
+    El perfil se lee con ``FOR UPDATE`` dentro de la transacción para que dos
+    canjes simultáneos no gasten los mismos puntos; si no alcanzan, responde 409.
+    """
     from flask import request
 
     usuario = usuario_actual()

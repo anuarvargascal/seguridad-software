@@ -1,4 +1,9 @@
-"""Módulo de wearables para pacientes."""
+"""Módulo de wearables para pacientes.
+
+Cubre la vinculación de dispositivos y la importación de métricas desde la API
+externa. La importación es idempotente: ``INSERT IGNORE`` sobre ``origen_id``
+descarta los puntos ya guardados, así que repetirla solo suma duplicados.
+"""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -26,6 +31,7 @@ MAPA_CAMPOS = {
 @login_requerido
 @rol_requerido("paciente")
 def listar_dispositivos():
+    """Dispositivos del paciente, del más reciente al más antiguo."""
     usuario = usuario_actual()
     filas = consultar(
         "SELECT id, nombre, fabricante, modelo, identificador, estado, vinculado_en FROM dispositivos WHERE cuenta_id = %s ORDER BY id DESC",
@@ -38,6 +44,7 @@ def listar_dispositivos():
 @login_requerido
 @rol_requerido("paciente")
 def crear_dispositivo():
+    """Vincula un dispositivo, o revincula el que ya tenía ese identificador."""
     usuario = usuario_actual()
     datos = request.get_json(silent=True) or {}
     requeridos = ("nombre", "fabricante", "modelo", "identificador")
@@ -88,6 +95,7 @@ def crear_dispositivo():
 @login_requerido
 @rol_requerido("paciente")
 def desvincular_dispositivo(id_dispositivo: int):
+    """Marca el dispositivo como ``desvinculado`` sin borrar sus métricas."""
     usuario = usuario_actual()
     filas = ejecutar(
         "UPDATE dispositivos SET estado = 'desvinculado' WHERE id = %s AND cuenta_id = %s",
@@ -103,6 +111,13 @@ def desvincular_dispositivo(id_dispositivo: int):
 @login_requerido
 @rol_requerido("paciente")
 def importar_metricas(id_dispositivo: int):
+    """Importa métricas de los cuatro tipos desde la API externa.
+
+    Exige que el dispositivo esté vinculado (404 si no) y que ``dias`` esté
+    entre 1 e ``IMPORTACION_DIAS_MAX``. Un fallo de la API externa responde 502
+    con el código HTTP recibido. Solo registra actividad de referidos si algo se
+    importó de verdad.
+    """
     usuario = usuario_actual()
     datos = request.get_json(silent=True) or {}
     dias = entero(datos.get("dias", 1), "dias")
@@ -171,6 +186,7 @@ def importar_metricas(id_dispositivo: int):
 @login_requerido
 @rol_requerido("paciente")
 def listar_metricas():
+    """Métricas del paciente, filtrables por ``?tipo=`` y con ``?limite=`` acotado."""
     usuario = usuario_actual()
     tipo = request.args.get("tipo", "").strip()
     limite = min(max(int(request.args.get("limite", 50)), 1), 500)
@@ -208,6 +224,7 @@ def listar_metricas():
 @login_requerido
 @rol_requerido("paciente")
 def resumen_metricas():
+    """Última lectura por tipo y promedio de los últimos siete días."""
     usuario = usuario_actual()
     ultima_por_tipo = consultar(
         """

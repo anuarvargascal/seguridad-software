@@ -22,6 +22,7 @@ from .db import consultar_uno, ejecutar, transaccion
 
 
 def hash_token(token: str) -> str:
+    """Hash SHA-256 del token de verificación; el valor en claro no se guarda."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
@@ -93,6 +94,7 @@ def verificar_token(token: str) -> int | None:
 
 
 def reenviar_verificacion(cuenta_id: int, email: str, nombre: str) -> bool:
+    """Genera un token nuevo y reenvía el enlace de verificación."""
     return crear_verificacion(cuenta_id, email, nombre)
 
 
@@ -109,6 +111,7 @@ def liberar_retencion(cuenta_id: int) -> None:
 
 
 def puntos_disponibles(cuenta_id: int) -> int:
+    """Puntos que el usuario puede gastar: los acreditados menos los retenidos."""
     liberar_retencion(cuenta_id)
     perfil = consultar_uno(
         "SELECT puntos, puntos_retenidos FROM perfiles WHERE cuenta_id = %s",

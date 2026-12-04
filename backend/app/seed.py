@@ -1,4 +1,14 @@
-"""Datos semilla idempotentes para HealthSync fase 1."""
+"""Datos semilla idempotentes para HealthSync fase 1.
+
+Se ejecuta una sola vez como ``python -m app.seed`` desde el servicio ``seed``.
+Reglas:
+- Si la base ya tiene cuentas, no hace nada: no recrea datos ni vuelve a pedir
+  contraseñas.
+- Con ``SEED_DEMO=0`` solo crea la cuenta de administrador.
+- Con ``SEED_DEMO=1`` agrega las cuentas de prueba, dispositivos, métricas,
+  disponibilidad, consultas y alertas descritas en ``casos/healthsync``.
+- Todo el trabajo ocurre en una transacción: si algo falla, revierte completo.
+"""
 from __future__ import annotations
 
 import os
@@ -15,6 +25,11 @@ from .config import parametros_db, validar_password
 
 
 def conectar(intentos: int = 30):
+    """Espera a que la base responda y devuelve la conexión.
+
+    Reintenta cada 2 s hasta ``intentos`` veces, porque el contenedor de MySQL
+    puede tardar en aceptar conexiones aunque el servicio ya esté levantado.
+    """
     for intento in range(1, intentos + 1):
         try:
             return mysql.connector.connect(**parametros_db(), autocommit=False)
@@ -25,6 +40,11 @@ def conectar(intentos: int = 30):
 
 
 def crear_tarjeta_si_no_existe(base_dir: Path, email: str, nombre: str, registro: str) -> tuple[str, str, str]:
+    """Genera una tarjeta profesional ficticia en PNG si aún no existe.
+
+    Devuelve ``(ruta, nombre_archivo, mime)`` y deja el archivo con permisos
+    ``0640``.
+    """
     base_dir.mkdir(parents=True, exist_ok=True)
     ruta = base_dir / f"tarjeta-{email.replace('@', '-').replace('.', '-')}.png"
     if not ruta.exists():
@@ -41,6 +61,11 @@ def crear_tarjeta_si_no_existe(base_dir: Path, email: str, nombre: str, registro
 
 
 def upsert_cuenta(cur, nombre: str, email: str, password_hash: str, rol: str, estado: str) -> int:
+    """Crea la cuenta o conserva la existente, y devuelve su id.
+
+    El ``ON DUPLICATE KEY UPDATE`` no toca la contraseña ni el estado de una
+    cuenta ya creada, para no pisar cambios hechos desde la aplicación.
+    """
     cur.execute(
         """
         INSERT INTO cuentas (nombre, email, password_hash, rol, estado)
@@ -54,6 +79,11 @@ def upsert_cuenta(cur, nombre: str, email: str, password_hash: str, rol: str, es
 
 
 def upsert_perfil(cur, cuenta_id: int, fecha_nacimiento: str, codigo: str, puntos: int, tarjeta: tuple[str, str, str] | None):
+    """Crea el perfil con el correo ya verificado, o conserva el existente.
+
+    ``tarjeta`` es ``(ruta, nombre_original, mime)`` para profesionales y
+    ``None`` para el resto de roles.
+    """
     ruta = tarjeta[0] if tarjeta else None
     nombre = tarjeta[1] if tarjeta else None
     mime = tarjeta[2] if tarjeta else None
@@ -70,6 +100,11 @@ def upsert_perfil(cur, cuenta_id: int, fecha_nacimiento: str, codigo: str, punto
 
 
 def asegurar_saldo_y_apertura(cur, cuenta_id: int, saldo_inicial: int):
+    """Crea el saldo y su movimiento de apertura una sola vez.
+
+    La referencia ``apertura-<id>`` evita duplicar el movimiento si el seed se
+    vuelve a ejecutar.
+    """
     cur.execute(
         """
         INSERT INTO saldos (cuenta_id, saldo_centavos)
@@ -95,6 +130,10 @@ def asegurar_saldo_y_apertura(cur, cuenta_id: int, saldo_inicial: int):
 
 
 def asegurar_disponibilidad(cur, profesional_id: int, inicio: datetime, fin: datetime, costo: int):
+    """Devuelve el id del espacio con ese horario, creándolo si no existe.
+
+    Si ya existe, solo actualiza el costo para no alterar su estado.
+    """
     cur.execute(
         "SELECT id FROM disponibilidad WHERE profesional_id = %s AND inicio = %s AND fin = %s LIMIT 1",
         (profesional_id, inicio, fin),
@@ -115,6 +154,11 @@ def asegurar_disponibilidad(cur, profesional_id: int, inicio: datetime, fin: dat
 
 
 def asegurar_alerta(cur, paciente_id: int, metrica: str, operador: str, umbral: float, profesional_id: int | None, autorizada: int):
+    """Devuelve el id de la alerta de esa métrica, creándola o actualizándola.
+
+    Hay una sola alerta por paciente y métrica: si ya existe se reescriben
+    operador, umbral, profesional y autorización.
+    """
     cur.execute("SELECT id FROM alertas WHERE paciente_id = %s AND metrica = %s LIMIT 1", (paciente_id, metrica))
     fila = cur.fetchone()
     if fila is None:
@@ -140,6 +184,11 @@ def asegurar_alerta(cur, paciente_id: int, metrica: str, operador: str, umbral: 
 
 
 def main() -> int:
+    """Punto de entrada del seed. Devuelve el código de salida del proceso.
+
+    Todo el trabajo va en una transacción: cualquier excepción revierte y se
+    propaga para que el contenedor termine con error visible.
+    """
     conn = conectar()
     cur = conn.cursor()
 

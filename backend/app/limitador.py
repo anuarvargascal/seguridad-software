@@ -62,6 +62,7 @@ def _texto_limite(limite: int, ventana: int) -> str:
 
 
 def _exenta() -> bool:
+    """Indica si la ruta actual no debe consumir cuota."""
     ruta = request.path or "/"
     return any(patron.match(ruta) for patron in EXENTAS)
 
@@ -158,11 +159,13 @@ def limitar(nombre: str):
 
 
 def _regla_de_la_vista() -> str | None:
+    """Nombre de la regla declarada con ``@limitar`` en la vista, si la hay."""
     vista = current_app.view_functions.get(request.endpoint or "")
     return getattr(vista, "_regla_limite", None)
 
 
 def _regla_por_metodo() -> str:
+    """Regla por defecto según el método: ``lectura`` o ``escritura``."""
     return "lectura" if request.method in ("GET", "HEAD", "OPTIONS") else "escritura"
 
 

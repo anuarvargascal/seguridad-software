@@ -1,4 +1,9 @@
-"""Endpoints internos para robots C++."""
+"""Endpoints internos para robots C++.
+
+No usan sesión: un ``before_request`` exige la cabecera ``X-Internal-Token`` y la
+compara con ``WORKER_TOKEN``. Responden texto plano porque el consumidor es el
+robot, no el navegador. Están exentos de rate limit.
+"""
 from __future__ import annotations
 
 from flask import Blueprint, Response, abort, request
@@ -11,6 +16,7 @@ bp = Blueprint("interno", __name__, url_prefix="/api/internal")
 
 
 def _dispara(operador: str, valor: float, umbral: float) -> bool:
+    """Evalúa la condición de la alerta. Un operador desconocido no dispara."""
     if operador == ">":
         return valor > umbral
     if operador == ">=":
@@ -24,12 +30,14 @@ def _dispara(operador: str, valor: float, umbral: float) -> bool:
 
 @bp.before_request
 def verificar_token():
+    """Rechaza con 401 toda petición sin el token interno correcto."""
     if not token_valido(request.headers.get("X-Internal-Token")):
         abort(401)
 
 
 @bp.get("/pendientes")
 def pendientes():
+    """Lista las cuentas pendientes en formato ``id|nombre|email`` por línea."""
     cuentas = consultar("SELECT id, nombre, email FROM cuentas WHERE estado = 'pendiente' ORDER BY id")
     lineas = [f"{c['id']}|{c['nombre']}|{c['email']}" for c in cuentas]
     auditoria.registrar_evento(
@@ -113,6 +121,12 @@ def ejecutar_aprobaciones():
 
 @bp.post("/alertas/evaluar")
 def evaluar_alertas():
+    """Compara cada alerta activa con la última métrica de su paciente.
+
+    El ``INSERT IGNORE`` sobre ``alertas_eventos`` evita repetir el evento y el
+    correo para la misma lectura. El profesional solo se notifica si el paciente
+    autorizó la alerta y su cuenta sigue activa.
+    """
     evaluadas = 0
     disparadas = 0
 

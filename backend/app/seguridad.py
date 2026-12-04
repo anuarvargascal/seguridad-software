@@ -1,4 +1,16 @@
-"""Utilidades de autenticación y autorización."""
+"""Utilidades de autenticación y autorización.
+
+Reúne el hash de contraseñas, la validación del token del robot y los
+decoradores de acceso que usan las vistas:
+
+- ``login_requerido`` exige sesión válida,
+- ``rol_requerido`` exige además uno de los roles indicados,
+- ``propietario_o_rol`` deja pasar al dueño del recurso o a los roles dados.
+
+La sesión guarda ``sv`` con el valor de ``cuentas.sesion_version``: si la cuenta
+cambia de versión (por ejemplo al cerrar sesión o al suspenderla), las cookies
+emitidas antes dejan de valer.
+"""
 import hmac
 from functools import wraps
 
@@ -9,14 +21,20 @@ from .db import consultar_uno
 
 
 def hash_password(password: str) -> str:
+    """Deriva el hash de una contraseña con scrypt."""
     return generate_password_hash(password, method="scrypt")
 
 
 def verificar_password(password_hash: str, password: str) -> bool:
+    """Comprueba una contraseña contra su hash en tiempo constante."""
     return check_password_hash(password_hash, password)
 
 
 def token_valido(recibido: str | None) -> bool:
+    """Compara el token del robot con ``WORKER_TOKEN`` sin filtrar tiempos.
+
+    Devuelve ``False`` si la configuración no define el token esperado.
+    """
     esperado = current_app.config.get("WORKER_TOKEN", "")
     if not esperado:
         return False
@@ -24,6 +42,11 @@ def token_valido(recibido: str | None) -> bool:
 
 
 def usuario_actual() -> dict | None:
+    """Cuenta de la sesión, o ``None`` si no es válida.
+
+    Invalida la sesión cuando la cuenta no existe, no está ``activo`` o su
+    ``sesion_version`` ya no coincide con la guardada en la cookie.
+    """
     id_cuenta = session.get("id_cuenta")
     if not id_cuenta:
         return None
@@ -38,6 +61,7 @@ def usuario_actual() -> dict | None:
 
 
 def login_requerido(vista):
+    """Responde 401 si no hay sesión válida."""
     @wraps(vista)
     def envoltura(*args, **kwargs):
         if usuario_actual() is None:
@@ -48,6 +72,7 @@ def login_requerido(vista):
 
 
 def rol_requerido(*roles):
+    """Responde 401 sin sesión y 403 si el rol no está entre ``roles``."""
     def decorador(vista):
         @wraps(vista)
         def envoltura(*args, **kwargs):
@@ -64,6 +89,11 @@ def rol_requerido(*roles):
 
 
 def propietario_o_rol(parametro_id: str, *roles):
+    """Deja pasar al dueño del recurso o a cualquiera de ``roles``.
+
+    ``parametro_id`` es el nombre del parámetro de ruta que trae el id a
+    comparar con el usuario de la sesión.
+    """
     def decorador(vista):
         @wraps(vista)
         def envoltura(*args, **kwargs):

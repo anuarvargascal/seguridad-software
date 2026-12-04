@@ -1,4 +1,10 @@
-"""Módulo de créditos y transferencias."""
+"""Módulo de créditos y transferencias.
+
+Una transferencia no mueve saldo al crearse: queda ``pendiente`` y el
+destinatario debe confirmarla con el código que recibe por correo. El token se
+guarda hasheado y las solicitudes vencidas se marcan ``expirada`` antes de
+cualquier operación.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -20,10 +26,12 @@ MENSAJE_SOLICITUD = (
 
 
 def _hash_token(token: str) -> str:
+    """Hash SHA-256 del token de confirmación; el valor en claro no se guarda."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 def _expirar_vencidas() -> None:
+    """Marca como ``expirada`` toda transferencia pendiente ya vencida."""
     ejecutar(
         """
         UPDATE transferencias_pendientes
@@ -36,6 +44,7 @@ def _expirar_vencidas() -> None:
 @bp.get("/creditos")
 @login_requerido
 def ver_creditos():
+    """Saldo y los últimos 200 movimientos del usuario."""
     usuario = usuario_actual()
     saldo = consultar_uno("SELECT saldo_centavos FROM saldos WHERE cuenta_id = %s", (usuario["id"],))
     movimientos = consultar(
@@ -131,6 +140,11 @@ def transferir_creditos():
 @bp.post("/creditos/transferencias/confirmar")
 @login_requerido
 def confirmar_transferencia():
+    """Confirma una transferencia pendiente con el código recibido por correo.
+
+    El token se compara por hash y la transferencia se resuelve dentro de una
+    transacción, de modo que el saldo se mueve una sola vez.
+    """
     usuario = usuario_actual()
     datos = request.get_json(silent=True) or {}
     token = str(datos.get("token", "")).strip()
@@ -215,6 +229,7 @@ def confirmar_transferencia():
 @bp.post("/creditos/transferencias/cancelar")
 @login_requerido
 def cancelar_transferencia():
+    """Cancela una transferencia pendiente propia antes de que venza."""
     usuario = usuario_actual()
     datos = request.get_json(silent=True) or {}
     referencia = str(datos.get("referencia", "")).strip()

@@ -1,4 +1,12 @@
-"""Registro, inicio y cierre de sesión."""
+"""Registro, inicio y cierre de sesión.
+
+Reglas de seguridad que aplican a todo el módulo:
+- El registro responde siempre igual exista o no el correo, para no revelar qué
+  cuentas están dadas de alta.
+- Toda cuenta nueva nace ``pendiente``; un profesional además crea su solicitud.
+- ``salir`` incrementa ``sesion_version``, lo que invalida las cookies emitidas
+  antes en cualquier dispositivo.
+"""
 from __future__ import annotations
 
 import secrets
@@ -17,10 +25,12 @@ bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 
 def _datos() -> dict:
+    """Cuerpo de la petición como JSON o, si no lo hay, como formulario."""
     return request.get_json(silent=True) or request.form.to_dict()
 
 
 def _fecha(valor: str | None) -> date | None:
+    """Convierte ``YYYY-MM-DD`` a fecha. Aborta con 400 si el formato no sirve."""
     if not valor:
         return None
     try:
@@ -30,10 +40,12 @@ def _fecha(valor: str | None) -> date | None:
 
 
 def _codigo_referido() -> str:
+    """Genera un código con el prefijo ``HS-`` y seis caracteres aleatorios."""
     return "HS-" + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
 
 
 def _codigo_unico() -> str:
+    """Reintenta hasta 20 veces para obtener un código de referido libre."""
     for _ in range(20):
         codigo = _codigo_referido()
         existe = consultar_uno("SELECT cuenta_id FROM perfiles WHERE codigo_referido = %s", (codigo,))
@@ -45,6 +57,13 @@ def _codigo_unico() -> str:
 @bp.post("/registro")
 @limitar("registro")
 def registro():
+    """Crea la cuenta, su perfil, su saldo y la solicitud si es profesional.
+
+    La respuesta es la misma exista o no el correo: en el caso duplicado se
+    envía un aviso al buzón y se devuelve el mismo mensaje genérico. El código
+    de referido solo se vincula si el referidor está activo y no superó su cuota
+    diaria; en ese caso el referido queda ``pendiente`` y sin puntos.
+    """
     datos = _datos()
     nombre = str(datos.get("nombre", "")).strip()
     email = str(datos.get("email", "")).strip().lower()
@@ -164,6 +183,11 @@ def registro():
 @bp.post("/ingresar")
 @limitar("login")
 def ingresar():
+    """Valida credenciales y abre la sesión.
+
+    Devuelve el mismo 401 para una cuenta inexistente, inactiva o con
+    contraseña incorrecta, de modo que no se pueda enumerar cuentas.
+    """
     datos = _datos()
     email = str(datos.get("email", "")).strip().lower()
     password = str(datos.get("password", ""))
@@ -195,7 +219,13 @@ def ingresar():
 
 
 @bp.post("/salir")
+@login_requerido
 def salir():
+    """Cierra la sesión e invalida las cookies emitidas antes.
+
+    Incrementa ``sesion_version`` de la cuenta, así que la sesión muere también
+    en los demás dispositivos. No exige sesión previa: sin ella solo limpia.
+    """
     usuario = usuario_actual()
     if usuario:
         ejecutar("UPDATE cuentas SET sesion_version = sesion_version + 1 WHERE id = %s", (usuario["id"],))
@@ -206,6 +236,7 @@ def salir():
 @bp.get("/yo")
 @login_requerido
 def yo():
+    """Usuario, perfil y saldo de la sesión, con la retención ya liberada."""
     usuario = usuario_actual()
     referidos.liberar_retencion(usuario["id"])
     perfil = consultar_uno(
@@ -227,6 +258,7 @@ def yo():
 @bp.post("/verificar-correo")
 @limitar("registro")
 def verificar_correo():
+    """Consume el token del correo y marca el correo como verificado."""
     datos = _datos()
     token = str(datos.get("token", "")).strip()
     cuenta_id = referidos.verificar_token(token)
@@ -238,6 +270,11 @@ def verificar_correo():
 @bp.post("/reenviar-verificacion")
 @limitar("registro")
 def reenviar_verificacion():
+    """Reenvía el enlace si la cuenta existe y no está verificada.
+
+    Responde siempre 200 con el mismo mensaje, para no revelar si el correo está
+    registrado ni en qué estado quedó.
+    """
     datos = _datos()
     email = str(datos.get("email", "")).strip().lower()
     # Respuesta genérica: no revela si la cuenta existe ni su estado.
