@@ -157,7 +157,11 @@ def autorizar_profesional(id_alerta: int):
     _profesional_valido(profesional_id)
 
     anterior = consultar_uno("SELECT * FROM alertas WHERE id = %s AND paciente_id = %s", (id_alerta, usuario["id"]))
-    filas = ejecutar(
+    if not anterior:
+        abort(404, description="Alerta no encontrada.")
+    # rowcount cuenta filas modificadas: si la alerta ya estaba autorizada para
+    # ese profesional el UPDATE afecta 0 filas y la operación sigue siendo válida.
+    ejecutar(
         """
         UPDATE alertas
         SET profesional_id = %s, autorizacion_profesional = 1
@@ -165,8 +169,6 @@ def autorizar_profesional(id_alerta: int):
         """,
         (profesional_id, id_alerta, usuario["id"]),
     )
-    if filas == 0:
-        abort(404)
     despues = consultar_uno("SELECT * FROM alertas WHERE id = %s", (id_alerta,))
     auditoria.registrar_cambio(
         recurso_tipo="alerta",
@@ -184,7 +186,10 @@ def autorizar_profesional(id_alerta: int):
 def revocar_profesional(id_alerta: int):
     usuario = usuario_actual()
     anterior = consultar_uno("SELECT * FROM alertas WHERE id = %s AND paciente_id = %s", (id_alerta, usuario["id"]))
-    filas = ejecutar(
+    if not anterior:
+        abort(404, description="Alerta no encontrada.")
+    # Igual que en autorizar: 0 filas afectadas puede significar "ya revocada".
+    ejecutar(
         """
         UPDATE alertas
         SET autorizacion_profesional = 0
@@ -192,8 +197,6 @@ def revocar_profesional(id_alerta: int):
         """,
         (id_alerta, usuario["id"]),
     )
-    if filas == 0:
-        abort(404)
     despues = consultar_uno("SELECT * FROM alertas WHERE id = %s", (id_alerta,))
     auditoria.registrar_cambio(
         recurso_tipo="alerta",

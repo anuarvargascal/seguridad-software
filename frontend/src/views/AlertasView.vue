@@ -62,6 +62,14 @@ async function crear() {
   }
 }
 
+// Copia independiente de la alerta para editar. Normaliza profesional_id a ""
+// para que el select de edición no comparta estado con el de creación.
+function abrirEdicion(alerta) {
+  const copia = JSON.parse(JSON.stringify(alerta));
+  copia.profesional_id = copia.profesional_id ?? "";
+  editando.value = copia;
+}
+
 async function guardarEdicion(item) {
   mensaje.value = "";
   error.value = "";
@@ -150,7 +158,7 @@ onMounted(async () => {
           <td>{{ a.activa ? 'Sí' : 'No' }}</td>
           <td><span>{{ nombreProfesional(a.profesional_id) }}</span></td>
           <td class="d-flex gap-1 flex-wrap" v-if="sesion.usuario?.rol==='paciente'">
-            <button type="button" class="btn btn-outline-dark btn-sm" @click="editando = JSON.parse(JSON.stringify(a))">Editar</button>
+            <button type="button" class="btn btn-outline-dark btn-sm" @click="abrirEdicion(a)">Editar</button>
             <button type="button" class="btn btn-outline-danger btn-sm" @click="eliminar(a.id)">Eliminar</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" @click="autorizar(a.id, a.profesional_id)">Autorizar</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" @click="revocar(a.id)">Revocar</button>
@@ -167,7 +175,13 @@ onMounted(async () => {
         <div class="col-md-2"><label class="visually-hidden" for="editar-alerta-operador">Operador</label><select id="editar-alerta-operador" class="form-select" v-model="editando.operador"><option v-for="o in operadores" :key="o" :value="o">{{ o }}</option></select></div>
         <div class="col-md-2"><label class="visually-hidden" for="editar-alerta-umbral">Umbral</label><input id="editar-alerta-umbral" type="number" step="0.01" class="form-control" v-model.number="editando.umbral" /></div>
         <div class="col-md-2"><label class="visually-hidden" for="editar-alerta-activa">Estado</label><select id="editar-alerta-activa" class="form-select" v-model.number="editando.activa"><option :value="1">Activa</option><option :value="0">Inactiva</option></select></div>
-        <div class="col-md-3"><label class="visually-hidden" for="editar-alerta-profesional">ID profesional</label><input id="editar-alerta-profesional" class="form-control" v-model="editando.profesional_id" placeholder="ID profesional" /></div>
+        <div class="col-md-3"><label class="visually-hidden" for="alerta-profesional-edit">Profesional</label><select id="alerta-profesional-edit" class="form-select" v-model="editando.profesional_id">
+              <option value="">Sin profesional (opcional)</option>
+              <option v-for="profesional in profesionales" :key="profesional.id" :value="profesional.id">
+                {{ profesional.nombre }}
+              </option>
+            </select>
+        </div>
         <div class="col-md-3 d-flex gap-2"><button type="button" class="btn btn-dark btn-sm" @click="guardarEdicion(editando)">Guardar</button><button type="button" class="btn btn-outline-secondary btn-sm" @click="editando=null">Cancelar</button></div>
       </div>
     </div></div>
