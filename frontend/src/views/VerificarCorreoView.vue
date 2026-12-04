@@ -33,7 +33,7 @@ async function reenviar() {
 onMounted(() => {
   const token = String(route.query.token || "").trim();
   if (token) {
-    verificar(token);
+    void verificar(token);
   } else {
     estado.value = "sin-token";
   }
